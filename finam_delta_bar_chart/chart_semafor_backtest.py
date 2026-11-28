@@ -8,6 +8,9 @@ CSV сохраняет сделки и прежние поля журнала. �
 Каждое действие записывается в JSON рядом с CSV. Параметр --resume
 продолжает сохранённый прогон на том же шаге.
 
+Добавление в git сохранения JSON
+    git add -f -- .\finam_delta_bar_chart\backtests\MIX_semafor.state.json
+
 Команды ниже запускаются из корня проекта.
     .\.venv\Scripts\python.exe .\finam_delta_bar_chart\chart_semafor_backtest.py --symbol RTS --date 2026-11-11
     .\.venv\Scripts\python.exe -m finam_delta_bar_chart.chart_semafor_backtest --symbol MIX --start 2026-11-11 --history-start 2026-11-10 --date 2026-11-11 --trades MIX_semafor.csv
