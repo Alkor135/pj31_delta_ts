@@ -4,14 +4,15 @@ r"""Показывает дельта-бары, индикаторы и пози
 Окно показывает раскрытые данные, показатели последнего завершённого бара и
 бара под курсором, треугольники входа и выхода, позиции и PnL.
 Обычный бэктест рисует разницу
-объёмов знаковыми столбцами. Бэктест семафоров использует ценовую панель
-с дополнительными индикаторами, кнопкой легенды и закрытием по строкам.
+объёмов знаковыми столбцами. Бэктесты с Семафором и Хайкен Аши используют
+ценовую панель с разделителями дат, кнопкой легенды и закрытием по строкам.
 Строка состояния показывает пути сохранения и ошибки обновления журнала.
 Команды ниже запускаются из корня проекта.
     .\.venv\Scripts\python.exe finam_delta_bar_chart\chart.py --backtest --date 2026-11-11
     .\.venv\Scripts\python.exe finam_delta_bar_chart\chart.py --backtest --symbol MIX --trades mix.csv
     .\.venv\Scripts\python.exe -m finam_delta_bar_chart.chart_semafor_backtest --symbol RTS --date 2026-11-11
     .\.venv\Scripts\python.exe -m finam_delta_bar_chart.chart_semafor_backtest --resume MIX_semafor.state.json
+    .\.venv\Scripts\python.exe -m finam_delta_bar_chart.chart_HA_backtest --symbol RTS --date 2026-11-11
 """
 
 from collections import Counter
@@ -71,11 +72,13 @@ class BarReadout(QLabel):
 class ReplayChart(pg.GraphicsLayoutWidget):
     """Рисует раскрытую историю, метки сделок, интенсивности и разницу объёмов."""
 
-    def __init__(self, session, *, show_volume_diff=True):
-        """Создаёт панели прогона session и строку показаний. show_volume_diff включает разницу объёмов."""
+    def __init__(self, session, *, show_volume_diff=True, show_day_dividers=False):
+        """Создаёт панели session и показания. Флаги включают разницу объёмов и разделители дат."""
         pg.setConfigOptions(background="w", foreground="#263a40")
         super().__init__()
         self.session = session
+        self.show_day_dividers = show_day_dividers
+        self.day_dividers = {}
         self.time_axis = TimeAxis(session)
         self.price = self.addPlot(row=0, col=0, axisItems={} if show_volume_diff else {"bottom": self.time_axis})
         self.volume = None
@@ -168,6 +171,28 @@ class ReplayChart(pg.GraphicsLayoutWidget):
     def _draw_overlays(self, first, stop):
         """Возвращает цены дополнительных индикаторов на интервале от first до stop исключительно."""
         return ()
+
+    def _draw_day_dividers(self, first, stop):
+        """Рисует границы дат от first до stop включительно, учитывая доступное открытие нового дня."""
+        positions = set()
+        previous = self.session.bar_at(first - 1)
+        for index in range(first, stop + 1):
+            bar = self.session.bar_at(index)
+            if previous and bar and previous["start_time"][:10] != bar["start_time"][:10]:
+                positions.add(index - 0.5)
+            previous = bar
+
+        for position in self.day_dividers.keys() - positions:
+            self.price.removeItem(self.day_dividers.pop(position))
+        for position in positions - self.day_dividers.keys():
+            divider = pg.InfiniteLine(pos=position, angle=90, pen=pg.mkPen("#000000", width=3))
+            divider.setZValue(25)
+            self.price.addItem(divider, ignoreBounds=True)
+            self.day_dividers[position] = divider
+
+    def _candle_prices(self, first, bars):
+        """Возвращает OHLC для отрисовки завершённых bars, начиная с индекса first."""
+        return bars
 
     def _align_rates(self):
         """Совмещает область независимой шкалы интенсивности с областью ценовых свечей."""
@@ -268,8 +293,9 @@ class ReplayChart(pg.GraphicsLayoutWidget):
         stop = max(first, min(self.session.cursor, ceil(right) + 1))
         x = list(range(first, stop))
         bars = [self.session.bar_at(i) for i in x]
+        candles = self._candle_prices(first, bars)
         for rising, body, wick in zip((True, False), self.bodies, self.wicks):
-            group = [(i, b) for i, b in zip(x, bars) if (b["close"] >= b["open"]) == rising]
+            group = [(i, b) for i, b in zip(x, candles) if (b["close"] >= b["open"]) == rising]
             body.setOpts(x=[i for i, _ in group], y0=[b["open"] for _, b in group],
                          y1=[b["close"] for _, b in group])
             wick.setData(np.repeat([i for i, _ in group], 2),
@@ -282,13 +308,15 @@ class ReplayChart(pg.GraphicsLayoutWidget):
             line.setData(x, [b[field] for b in bars], connect=connect)
         cursor = self.session.cursor
         current = self.session.bar_at(cursor)
-        prices = [b[field] for b in bars for field in ("low", "high")]
+        prices = [b[field] for b in candles for field in ("low", "high")]
         if current and left - 0.5 <= cursor <= right + 0.5:
             price = current["open"]
             self.open_mark.setData([cursor - 0.36, cursor + 0.36], [price, price])
             prices.append(price)
         else:
             self.open_mark.setData([], [])
+        if self.show_day_dividers:
+            self._draw_day_dividers(first, stop)
         prices.extend(self._draw_overlays(first, stop))
         if prices:
             low, high = min(prices), max(prices)

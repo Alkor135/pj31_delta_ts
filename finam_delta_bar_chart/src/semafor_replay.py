@@ -3,7 +3,7 @@ r"""Рисует семафоры и острова SMA в ручном бэкт
 При перемещении курсора рассчитывает индикаторы по скрытой предыстории
 и завершённым свечам прогона. На ценовой панели показывает раскрытые метки,
 острова и интенсивности. Крупные солнышки обведены синим кольцом.
-Границы московских дат отмечены толстыми чёрными линиями.
+Границы московских дат рисует общее окно бэктеста.
 Команда ниже запускается из корня проекта.
     .\.venv\Scripts\python.exe -m finam_delta_bar_chart.chart_semafor_backtest --symbol RTS --date 2026-11-11
 """
@@ -31,13 +31,12 @@ class SemaforReplayChart(ReplayChart):
         self.preset = preset
         self.offset = offset
         self.completed_count = None
-        super().__init__(session, show_volume_diff=False)
+        super().__init__(session, show_volume_diff=False, show_day_dividers=True)
 
     def _setup_overlays(self):
-        """Создаёт слои SMA, метки и легенду, подготавливает разделители дат."""
+        """Создаёт слои SMA, метки и легенду."""
         self.sma_lines = {}
         self.islands = {}
-        self.day_dividers = {}
         for direction, colour in ISLAND_COLOURS:
             fill = pg.BarGraphItem(x=[], y0=[], y1=[], width=1, pen=None, brush=pg.mkBrush(colour))
             fill.setZValue(-10)
@@ -86,8 +85,7 @@ class SemaforReplayChart(ReplayChart):
         super().step()
 
     def _draw_overlays(self, first, stop):
-        """Обновляет индикаторы и разделители в интервале first–stop. Возвращает цены для масштаба."""
-        self._draw_day_dividers(first, stop)
+        """Обновляет индикаторы в интервале first–stop. Возвращает цены для масштаба."""
         points = self.points.iloc[first:stop]
         x = np.arange(first, first + len(points))
         bounds = []
@@ -111,24 +109,6 @@ class SemaforReplayChart(ReplayChart):
                 center.setData(x[mask], positions)
             bounds.extend(positions)
         return bounds
-
-    def _draw_day_dividers(self, first, stop):
-        """Рисует границы дат от first до stop, включая доступное открытие нового дня."""
-        positions = set()
-        previous = self.session.bar_at(first - 1)
-        for index in range(first, stop + 1):
-            bar = self.session.bar_at(index)
-            if previous and bar and previous["start_time"][:10] != bar["start_time"][:10]:
-                positions.add(index - 0.5)
-            previous = bar
-
-        for position in self.day_dividers.keys() - positions:
-            self.price.removeItem(self.day_dividers.pop(position))
-        for position in positions - self.day_dividers.keys():
-            divider = pg.InfiniteLine(pos=position, angle=90, pen=pg.mkPen("#000000", width=3))
-            divider.setZValue(25)
-            self.price.addItem(divider, ignoreBounds=True)
-            self.day_dividers[position] = divider
 
     def _bar_details(self, index):
         """Добавляет к показаниям завершённого бара index доступные значения SMA и семафоров."""

@@ -61,3 +61,9 @@
 ```powershell
 .\.venv\Scripts\python.exe -m unittest tests.test_backtest_state -v
 ```
+
+`test_ha_backtest.py` проверяет OHLC Хайкен Аши со скрытой предысторией, раскрытие и откат свечей, исполнение сделок по фактическим ценам и восстановление прогона из JSON. Использует окно Qt без экрана и временные архивы Finam.
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest tests.test_ha_backtest -v
+```

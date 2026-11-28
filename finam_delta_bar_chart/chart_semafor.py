@@ -4,7 +4,7 @@ r"""Показывает «Семафор» и острова SMA на дель�
 по порядку свечей, включая выбранную предысторию. На ценовой панели показаны
 острова SMA и метки NUF или FXi из pj24_delta_bars. Старшие солнышки обведены
 синим кольцом. Скрипт открывает интерактивное окно или сохраняет PNG.
-Параметры СФ/SMA и загрузка диапазона также используются в ручном бэктесте.
+Ручной бэктест использует те же параметры СФ/SMA и загрузку диапазона из chart.py.
 
 Команды ниже запускаются из корня проекта.
     .\.venv\Scripts\python.exe .\finam_delta_bar_chart\chart_semafor.py --symbol RTS --date 2026-11-11
@@ -12,8 +12,6 @@ r"""Показывает «Семафор» и острова SMA на дель�
     .\.venv\Scripts\python.exe -m finam_delta_bar_chart.chart_semafor --symbol MIX --start 2026-09-01
 """
 
-import argparse
-from bisect import bisect_left
 from datetime import date
 from pathlib import Path
 import sqlite3
@@ -21,9 +19,8 @@ import sys
 from zipfile import BadZipFile
 
 if __package__:
-    from .chart import ConsoleProgress, load_chart
+    from .chart import ConsoleProgress, chart_range_parser, load_chart_range as load_semafor_range
     from .src.chart_view import show_delta_chart
-    from .src.finam_archives import DEFAULT_ROOT
     from .src.semafor import (
         DEFAULT_DEPTHS, DEFAULT_MA_FAST, DEFAULT_MA_SLOW, PRESETS, calculate_semafor, validate_settings,
     )
@@ -32,9 +29,8 @@ if __package__:
         SMA_COLOURS, marker_style, semafor_details, sun_symbol,
     )
 else:
-    from chart import ConsoleProgress, load_chart
+    from chart import ConsoleProgress, chart_range_parser, load_chart_range as load_semafor_range
     from src.chart_view import show_delta_chart
-    from src.finam_archives import DEFAULT_ROOT
     from src.semafor import (
         DEFAULT_DEPTHS, DEFAULT_MA_FAST, DEFAULT_MA_SLOW, PRESETS, calculate_semafor, validate_settings,
     )
@@ -44,20 +40,6 @@ else:
     )
 
 OFFSETS = {"RTS": 40.0, "MIX": 100.0}
-
-
-def load_semafor_range(input_root, symbol, end=None, start=None, *, history_start=None, progress=None):
-    """Возвращает бары symbol из input_root и индекс первого видимого бара.
-
-    start и end задают видимый диапазон. history_start добавляет скрытые
-    бары до него. progress получает ход загрузки Finam.
-    """
-    if history_start is not None and start is not None and history_start > start:
-        raise ValueError("Начало предыстории должно быть не позже начала графика")
-    bars = load_chart(input_root, symbol, end, history_start or start, progress=progress)
-    visible_start = start.isoformat() if start else bars[-1]["end_time"][:10]
-    first = bisect_left(bars, visible_start, key=lambda bar: bar["end_time"][:10])
-    return bars, first
 
 
 def load_semafor_bars(input_root, symbol, end=None, start=None, *, history_start=None,
@@ -147,13 +129,7 @@ def show_chart(bars, symbol, points, png=None, *, depths, preset, offset):
 
 def semafor_parser(description):
     """Создаёт парсер с описанием description и общими аргументами графика и бэктеста."""
-    parser = argparse.ArgumentParser(description=description)
-    parser.add_argument("--symbol", choices=("RTS", "MIX"), default="RTS", help="инструмент (по умолчанию RTS)")
-    parser.add_argument("--date", "--end", dest="date", type=date.fromisoformat,
-                        help="последний день графика ГГГГ-ММ-ДД (по умолчанию последняя сессия с тиками)")
-    parser.add_argument("--start", type=date.fromisoformat, help="первый видимый день графика включительно")
-    parser.add_argument("--history-start", type=date.fromisoformat, help="первый день расчёта с учётом скрытой предыстории")
-    parser.add_argument("--input-root", type=Path, default=DEFAULT_ROOT, help=f"корень тиковых архивов ({DEFAULT_ROOT})")
+    parser = chart_range_parser(description)
     parser.add_argument("--preset", choices=tuple(PRESETS), default="nuf", help="вариант семафора (по умолчанию nuf)")
     parser.add_argument("--depths", type=int, nargs=3, default=DEFAULT_DEPTHS, metavar=("МАЛ", "СРЕД", "СТАРШ"),
                         help="три глубины в барах (по умолчанию 5 12 34, 0 отключает уровень)")

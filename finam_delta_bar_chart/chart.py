@@ -15,6 +15,8 @@ delta_bar_finam_MIX/chart.sqlite3 под корнем архивов с поле
 Если архив за указанную дату отсутствует, консоль показывает полный путь к ZIP.
 В режиме --backtest раскрывает бары по одному, сохраняет в CSV позиции
 и индикаторы на входе, показывает открытый и закрытый PnL в пунктах без комиссий.
+Предоставляет общие параметры диапазона и загрузку скрытой предыстории
+для графика семафоров и бэктеста Хайкен Аши.
 
 Примеры из корня pj31_delta_ts с локальным окружением .venv:
     .\.venv\Scripts\python.exe finam_delta_bar_chart\chart.py
@@ -29,11 +31,12 @@ delta_bar_finam_MIX/chart.sqlite3 под корнем архивов с поле
     .\.venv\Scripts\python.exe finam_delta_bar_chart\chart.py --start 2026-09-01 --symbol MIX
     .\.venv\Scripts\python.exe finam_delta_bar_chart\chart.py --backtest --symbol RTS --start 2026-09-01 --trades .\finam_delta_bar_chart\backtests\rts.csv
     .\.venv\Scripts\python.exe finam_delta_bar_chart\chart.py --backtest --symbol MIX --start 2026-09-01 --trades .\finam_delta_bar_chart\backtests\mix.csv
+    .\.venv\Scripts\python.exe -m finam_delta_bar_chart.chart_HA_backtest --symbol RTS --date 2026-11-11 --history-start 2026-11-10
 """
 
 import argparse
 from array import array
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from collections import deque
 from dataclasses import dataclass
 from datetime import date
@@ -178,6 +181,32 @@ def load_chart(input_root, symbol, end=None, start=None, *, progress=None):
     core_hash = sha256(Path(delta_core.__file__).read_bytes()).hexdigest()
     with open_cache(input_root, symbol, archives, f"{CACHE_VERSION}/{WINDOW}/{core_hash}") as cache:
         return load_range(cache, symbol, start, end, progress)
+
+
+def chart_range_parser(description):
+    """Создаёт парсер с описанием description и параметрами диапазона с предысторией."""
+    parser = argparse.ArgumentParser(description=description)
+    parser.add_argument("--symbol", choices=("RTS", "MIX"), default="RTS", help="инструмент (по умолчанию RTS)")
+    parser.add_argument("--date", "--end", dest="date", type=date.fromisoformat,
+                        help="последний день графика ГГГГ-ММ-ДД (по умолчанию последняя сессия с тиками)")
+    parser.add_argument("--start", type=date.fromisoformat, help="первый видимый день графика включительно")
+    parser.add_argument("--history-start", type=date.fromisoformat, help="первый день расчёта с учётом скрытой предыстории")
+    parser.add_argument("--input-root", type=Path, default=DEFAULT_ROOT, help=f"корень тиковых архивов ({DEFAULT_ROOT})")
+    return parser
+
+
+def load_chart_range(input_root, symbol, end=None, start=None, *, history_start=None, progress=None):
+    """Возвращает бары symbol из input_root и индекс первого видимого бара.
+
+    start и end задают видимый диапазон. history_start добавляет скрытые
+    бары до него. progress получает ход загрузки Finam.
+    """
+    if history_start is not None and start is not None and history_start > start:
+        raise ValueError("Начало предыстории должно быть не позже начала графика")
+    bars = load_chart(input_root, symbol, end, history_start or start, progress=progress)
+    visible_start = start.isoformat() if start else bars[-1]["end_time"][:10]
+    first = bisect_left(bars, visible_start, key=lambda bar: bar["end_time"][:10])
+    return bars, first
 
 
 def load_history(cache, symbol, before, progress):

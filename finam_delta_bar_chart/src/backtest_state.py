@@ -1,4 +1,4 @@
-r"""Хранит состояние прогона семафоров в JSON рядом с журналом CSV.
+r"""Хранит состояние прогонов с Семафором или Хайкен Аши в JSON рядом с CSV.
 
 Атомарно сохраняет настройки, контрольную сумму свечей, шаг и позиции.
 При продолжении проверяет свечи и восстанавливает CSV из JSON. Блокировка
@@ -6,6 +6,7 @@ r"""Хранит состояние прогона семафоров в JSON р
 Команды ниже запускаются из корня проекта.
     .\.venv\Scripts\python.exe -m finam_delta_bar_chart.chart_semafor_backtest --trades MIX_semafor.csv --symbol MIX
     .\.venv\Scripts\python.exe -m finam_delta_bar_chart.chart_semafor_backtest --resume MIX_semafor.state.json
+    .\.venv\Scripts\python.exe -m finam_delta_bar_chart.chart_HA_backtest --resume MIX_HA.state.json
 """
 
 from contextlib import ExitStack, contextmanager
@@ -21,39 +22,43 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from .backtest import Backtest, Position
-from .semafor import PRESETS, validate_settings
 
 STATE_VERSION = 1
 
 
 @dataclass(frozen=True)
 class ResumeSettings:
-    """Хранит источник, фактический диапазон торгового прогона и параметры СФ/SMA."""
+    """Хранит источник, фактический диапазон прогона и параметры выбранного индикатора."""
 
     symbol: str
     input_root: Path
     start: date
     end: date
     history_start: date | None
-    preset: str
-    offset: float
-    settings: dict
+    preset: str | None = None
+    offset: float | None = None
+    settings: dict | None = None
+    indicator: str = "semafor"
 
     def record(self):
         """Возвращает настройки в формате для записи в JSON."""
-        return dict(vars(self), input_root=str(self.input_root), start=self.start.isoformat(),
-                    end=self.end.isoformat(),
-                    history_start=self.history_start.isoformat() if self.history_start else None)
+        source = dict(symbol=self.symbol, input_root=str(self.input_root), start=self.start.isoformat(),
+                      end=self.end.isoformat(),
+                      history_start=self.history_start.isoformat() if self.history_start else None)
+        if self.indicator == "ha":
+            return dict(source, indicator=self.indicator)
+        return dict(source, preset=self.preset, offset=self.offset, settings=self.settings)
 
     @classmethod
-    def from_record(cls, record):
-        """Проверяет словарь record из JSON и возвращает нормализованные настройки прогона."""
-        symbol, preset = record["symbol"], record["preset"]
-        if symbol not in ("RTS", "MIX") or preset not in PRESETS:
-            raise ValueError("неизвестный инструмент или пресет")
-        offset = float(record["offset"])
-        if not 0 <= offset <= 100000:
-            raise ValueError("некорректный отступ семафоров")
+    def from_record(cls, record, *, indicator="semafor"):
+        """Возвращает проверенные настройки из record для ожидаемого индикатора indicator."""
+        if not isinstance(record, dict):
+            raise ValueError("некорректные настройки прогона")
+        if record.get("indicator", "semafor") != indicator:
+            raise ValueError("состояние сохранено для другого индикатора")
+        symbol = record["symbol"]
+        if symbol not in ("RTS", "MIX"):
+            raise ValueError("неизвестный инструмент")
         start, end = date.fromisoformat(record["start"]), date.fromisoformat(record["end"])
         history_start = record["history_start"]
         history_start = date.fromisoformat(history_start) if history_start is not None else None
@@ -62,6 +67,17 @@ class ResumeSettings:
         input_root = Path(record["input_root"])
         if not input_root.is_absolute():
             raise ValueError("корень архивов должен быть абсолютным путём")
+        if indicator == "ha":
+            return cls(symbol, input_root, start, end, history_start, indicator=indicator)
+
+        from .semafor import PRESETS, validate_settings
+
+        preset = record["preset"]
+        if preset not in PRESETS:
+            raise ValueError("неизвестный пресет")
+        offset = float(record["offset"])
+        if not 0 <= offset <= 100000:
+            raise ValueError("некорректный отступ семафоров")
         settings = validate_settings(**record["settings"])
         return cls(symbol, input_root, start, end, history_start, preset, offset, settings)
 
@@ -125,8 +141,8 @@ def position_from_record(record):
     return position
 
 
-def read_saved_run(path, resources):
-    """Читает JSON по path и удерживает блокировку в стеке resources до закрытия окна."""
+def read_saved_run(path, resources, *, indicator="semafor"):
+    """Возвращает сохранённый прогон indicator из JSON по path с блокировкой в resources."""
     path = Path(path).resolve()
     if not path.is_file():
         raise FileNotFoundError(f"Файл состояния не найден — {path}")
@@ -144,7 +160,7 @@ def read_saved_run(path, resources):
                 raise ValueError("некорректный шаг или список позиций")
             if not isinstance(saved["bars_sha256"], str):
                 raise ValueError("некорректная подпись свечей")
-            config = ResumeSettings.from_record(saved["configuration"])
+            config = ResumeSettings.from_record(saved["configuration"], indicator=indicator)
             positions = tuple(position_from_record(record) for record in saved["positions"])
         except (TypeError, KeyError, ValueError, InvalidOperation, OverflowError) as exc:
             raise ValueError(f"Не удалось прочитать состояние {path} — {exc}") from exc
