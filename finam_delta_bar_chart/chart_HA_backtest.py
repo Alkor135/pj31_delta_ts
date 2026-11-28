@@ -7,6 +7,9 @@ r"""Запускает ручной бэктест дельта-баров Finam
 Позиции и PnL рассчитываются по ценам исходных дельта-баров. Скрипт ведёт
 CSV позиций и JSON состояния рядом с ним. --resume восстанавливает шаг.
 
+Добавление в git сохранения JSON
+    git add -f -- .\finam_delta_bar_chart\backtests\MIX_HA.state.json
+
 Команды ниже запускаются из корня проекта.
     .\.venv\Scripts\python.exe .\finam_delta_bar_chart\chart_HA_backtest.py --symbol RTS --date 2026-11-11
     .\.venv\Scripts\python.exe -m finam_delta_bar_chart.chart_HA_backtest --symbol MIX --start 2026-11-11 --end 2026-11-11 --history-start 2026-11-10 --trades .\finam_delta_bar_chart\backtests\MIX_HA.csv

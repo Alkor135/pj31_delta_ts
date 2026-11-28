@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "configuration": {
+    "symbol": "MIX",
+    "input_root": "C:\\data_quote",
+    "start": "2026-09-01",
+    "end": "2026-11-26",
+    "history_start": "2026-08-01",
+    "indicator": "ha"
+  },
+  "csv_name": "MIX_HA.csv",
+  "bars_sha256": "06d73a0713c1a3d33d71f5f778e035689bce0985ffd46449d10ca954a7f7eaed",
+  "cursor": 833,
+  "positions": []
+}
