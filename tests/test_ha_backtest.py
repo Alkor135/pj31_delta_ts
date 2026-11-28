@@ -6,10 +6,11 @@ r"""Проверяет расчёт и раскрытие свечей Хайк�
     .\.venv\Scripts\python.exe -m unittest tests.test_ha_backtest -v
 """
 
+from contextlib import ExitStack
 import csv
 from datetime import date, timedelta
 from decimal import Decimal
-import importlib.util
+from functools import partial
 import json
 import os
 from pathlib import Path
@@ -34,20 +35,18 @@ class HABacktestTests(unittest.TestCase):
 
     def test_candle_prices_and_rewind(self):
         """Сверяет OHLC со скрытым прогревом, доступность свечей и реальные цены выхода."""
-        module = "finam_delta_bar_chart.src.ha_replay"
-        self.assertIsNotNone(importlib.util.find_spec(module), "Модуль графика Хайкен Аши ещё не создан")
         from finam_delta_bar_chart.src.backtest_window import BacktestWindow
         from finam_delta_bar_chart.src.ha_replay import HAReplayChart, heikin_ashi_bar
 
         templates = sample_bars()
-        history = [dict(templates[0], open=80, high=100, low=70, close=90)]
+        history = [dict(templates[0], open=80, high=110, low=70, close=90)]
         bars = [
             dict(templates[0], open=100, high=110, low=95, close=105),
             dict(templates[2], open=90, high=91, low=85, close=86),
         ]
-        self.assertEqual(heikin_ashi_bar(history[0]), dict(open=85, high=100, low=70, close=85))
+        self.assertEqual(heikin_ashi_bar(history[0]), dict(open=85, high=110, low=70, close=87.5))
         session = Backtest(bars, "RTS", self.folder / "positions.csv")
-        window = BacktestWindow(session, chart_factory=lambda active: HAReplayChart(active, history),
+        window = BacktestWindow(session, chart_factory=partial(HAReplayChart, history=history),
                                 toggle_legend=True, individual_close=True)
         self.addCleanup(window.close)
         window.show()
@@ -61,10 +60,10 @@ class HABacktestTests(unittest.TestCase):
         window.buttons[1].click()
 
         self.assertEqual(chart.bodies[0].opts["x"], [0])
-        self.assertEqual(chart.bodies[0].opts["y0"], [85])
+        self.assertEqual(chart.bodies[0].opts["y0"], [86.25])
         self.assertEqual(chart.bodies[0].opts["y1"], [102.5])
-        self.assertEqual(chart.wicks[0].getData()[1].tolist(), [85, 110])
-        self.assertIn("Хайкен Аши O 85 H 110 L 85 C 102.5", chart.last_details.text())
+        self.assertEqual(chart.wicks[0].getData()[1].tolist(), [86.25, 110])
+        self.assertIn("Хайкен Аши O 86.25 H 110 L 86.25 C 102.5", chart.last_details.text())
         self.assertNotIn("Хайкен Аши", chart._bar_details(1))
         self.assertEqual(set(chart.day_dividers), {0.5})
         window.table.cellWidget(0, 0).click()
@@ -75,9 +74,9 @@ class HABacktestTests(unittest.TestCase):
         window.legend_button.click()
         self.assertFalse(chart.legend.isVisible())
         window.buttons[1].click()
-        self.assertEqual(chart.bodies[1].opts["y0"], [93.75])
+        self.assertEqual(chart.bodies[1].opts["y0"], [94.375])
         self.assertEqual(chart.bodies[1].opts["y1"], [88])
-        self.assertEqual(chart.wicks[1].getData()[1].tolist(), [85, 93.75])
+        self.assertEqual(chart.wicks[1].getData()[1].tolist(), [85, 94.375])
         window.buttons[0].click()
         self.assertEqual(chart.bodies[1].opts["x"], [])
         window.buttons[0].click()
@@ -86,11 +85,10 @@ class HABacktestTests(unittest.TestCase):
 
     def test_cli_restores_saved_ha_run(self):
         """Запускает CLI на временных ZIP и продолжает тот же шаг после появления нового архива."""
-        module = "finam_delta_bar_chart.chart_HA_backtest"
-        self.assertIsNotNone(importlib.util.find_spec(module), "Скрипт бэктеста Хайкен Аши ещё не создан")
         from PyQt6.QtCore import QTimer
 
         from finam_delta_bar_chart.chart_HA_backtest import main
+        from finam_delta_bar_chart.src.backtest_state import read_saved_run
         from finam_delta_bar_chart.src.backtest_window import BacktestWindow
 
         day, earlier = date(2026, 11, 9), date(2026, 11, 6)
@@ -127,6 +125,9 @@ class HABacktestTests(unittest.TestCase):
         config = json.loads(state.read_text(encoding="utf-8"))["configuration"]
         self.assertEqual(config["indicator"], "ha")
         self.assertNotIn("preset", config)
+        with ExitStack() as resources:
+            with self.assertRaisesRegex(ValueError, "другого индикатора"):
+                read_saved_run(state, resources)
 
         write_session(archives, day + timedelta(days=1), [("10:00:00", 200, 1), ("10:00:01", 204, 20)])
         QTimer.singleShot(0, inspect_window)
