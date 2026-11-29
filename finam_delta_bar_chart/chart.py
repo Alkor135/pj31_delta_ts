@@ -138,11 +138,12 @@ class VolumeProfile:
 def session_bars(ticks, history, profiles):
     """Возвращает свечи дня ticks с порогом по history, интенсивностями и разницей объёмов по profiles.
 
+    Для построения свечей используется целый порог, возвращённый калибровкой.
     Интенсивности покупок и продаж округляются до сотых.
     profiles содержит накопленные объёмы тех же будних сессий, что использует history.
     Разница рассчитана к московскому времени закрытия каждого бара.
     """
-    bars = build_bars(ticks, calibrate(history).threshold)
+    bars = build_bars(ticks, calibrate(history))
     session_volume = 0
     session_count = len(profiles)
     for bar in bars:

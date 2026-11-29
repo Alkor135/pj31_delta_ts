@@ -1,9 +1,8 @@
-"""Чтение тиков Финама, подбор порога и построение адаптивных дельта-баров.
+r"""Чтение тиков Финама, подбор порога и построение адаптивных дельта-баров.
 
-Самостоятельный запуск не нужен. Пример использования через конвертер:
-    python tick_to_delta_bars.py --symbols RTS MIX --start 2022-01-01
-Проверки: python -m unittest -v tests.test_delta_bars.CoreTests
-Требуется только стандартная библиотека Python 3.10+.
+Модуль использует стандартную библиотеку Python. График и проверки из корня проекта:
+    .\.venv\Scripts\python.exe -m finam_delta_bar_chart.chart --help
+    .\.venv\Scripts\python.exe -m unittest discover -s tests -p test_finam_delta_chart.py -v
 """
 
 from array import array
@@ -104,12 +103,12 @@ class DeltaPath:
             yield end
             start = end + 1
 
-    def count(self, threshold, limit=None):
-        """Считает бары; при заданном ограничении возвращает не более limit + 1."""
+    def count(self, threshold, limit):
+        """Считает бары при пороге threshold и останавливается на limit + 1 барах."""
         count = 0
         for _ in self.ends(threshold):
             count += 1
-            if limit is not None and count > limit:
+            if count > limit:
                 break
         return count
 
@@ -139,21 +138,6 @@ class TickDay:
     def history(self):
         """Возвращает представление для окна обучения без цен и времён отдельных тиков."""
         return HistoryDay(self.day, self.path, self.active_intervals, self.volume)
-
-
-@dataclass(frozen=True)
-class Calibration:
-    """Сохраняет выбранный порог и наблюдавшуюся точность подбора."""
-
-    threshold: int
-    target_count: int
-    actual_count: int
-    evaluations: int
-
-    @property
-    def relative_error(self):
-        """Возвращает относительную ошибку числа баров на обучающем окне."""
-        return (self.actual_count - self.target_count) / self.target_count
 
 
 def parse_time(value, expected_day):
@@ -219,8 +203,12 @@ def read_day(path, day, minutes=5):
     return TickDay(day, times, prices, volumes, DeltaPath(cumulative), len(active), total_volume)
 
 
-def calibrate(history, previous_threshold=None):
-    """Подбирает целый порог по реальному числу баров прошлого окна без текущего дня."""
+def calibrate(history):
+    """Возвращает целый порог дельты по числу баров прошлых сессий history.
+
+    Начальная оценка равна среднему объёму на активный интервал. При пустом
+    окне, дне без тиков или отсутствии активных интервалов поднимает ValueError.
+    """
     if not history or any(not day.path.values for day in history):
         raise ValueError("Для калибровки нужны непустые дни")
     target = sum(day.active_intervals for day in history)
@@ -241,7 +229,7 @@ def calibrate(history, previous_threshold=None):
             evaluated[threshold] = count
         return evaluated[threshold]
 
-    seed = max(1, previous_threshold or sum(day.volume for day in history) // target)
+    seed = max(1, sum(day.volume for day in history) // target)
     low = high = seed
     result = evaluate(seed)
     if result < target:
@@ -263,9 +251,7 @@ def calibrate(history, previous_threshold=None):
     for distance in sorted({1, max(1, best // 50), max(1, best // 20), max(1, best // 10)}):
         evaluate(best - distance)
         evaluate(best + distance)
-    best = min(evaluated, key=lambda value: (abs(evaluated[value] - target), value))
-    actual = sum(day.path.count(best) for day in history)
-    return Calibration(best, target, actual, len(evaluated))
+    return min(evaluated, key=lambda value: (abs(evaluated[value] - target), value))
 
 
 def build_bars(ticks, threshold):

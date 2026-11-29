@@ -223,7 +223,7 @@ class DayCacheTests(unittest.TestCase):
 
     def test_resume_after_interruption(self):
         """После остановки на второй сессии следующий запуск рассчитывает только её."""
-        def interrupt(phase, done, total, day, action):
+        def interrupt(phase, _done, _total, day, action):
             """Прерывает расчёт на дате day второго дня диапазона по сообщению progress."""
             if phase == "Диапазон" and day == self.end and action == "расчёт":
                 raise KeyboardInterrupt

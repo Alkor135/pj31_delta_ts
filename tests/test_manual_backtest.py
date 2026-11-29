@@ -310,7 +310,8 @@ class BacktestTests(unittest.TestCase):
         from PyQt6.QtWidgets import QApplication
         from finam_delta_bar_chart.src.backtest_window import BacktestWindow
 
-        app = QApplication.instance() or QApplication([])
+        # Ссылка удерживает приложение Qt до конца теста.
+        _app = QApplication.instance() or QApplication([])
         session = self.session
         window = BacktestWindow(session)
         self.addCleanup(window.close)
