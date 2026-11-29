@@ -30,18 +30,28 @@ else:
     from src.finam_archives import DEFAULT_ROOT
 
 
+def draw_clusters(fplt, axis, x, clusters):
+    """Рисует через fplt цены из пар clusters на оси axis по номерам баров x."""
+    prices = [price for price, _ in clusters]
+    fplt.plot(x, prices, ax=axis, style="o", color="#0000ff", width=0.8,
+              zoomscale=False, legend="Цена максимального объёма")
+
+
+def cluster_details(clusters, index):
+    """Возвращает подпись с ценой и объёмом из clusters для номера бара index с нуля."""
+    price, volume = clusters[index]
+    return f"Макс. кластер · цена {price:.12g} · {volume} контр."
+
+
 def show_chart(bars, symbol, clusters, png=None):
     """Показывает bars инструмента symbol с парами (цена, объём) из clusters или сохраняет png."""
     def draw_overlay(fplt, axis, x):
-        """Рисует синие точки на ценовой оси axis по номерам баров x через fplt."""
-        prices = [price for price, _ in clusters]
-        fplt.plot(x, prices, ax=axis, style="o", color="#0000ff", width=0.8,
-                  zoomscale=False, legend="Цена максимального объёма")
+        """Рисует кластеры на оси axis по номерам баров x через fplt."""
+        draw_clusters(fplt, axis, x, clusters)
 
     def read_overlay(index):
         """Возвращает показания кластера для номера бара index, считая с нуля."""
-        price, volume = clusters[index]
-        return f"Макс. кластер · цена {price:.12g} · {volume} контр."
+        return cluster_details(clusters, index)
 
     show_delta_chart(bars, symbol, png, title="Дельта-бары и максимальный объём",
                      draw_overlay=draw_overlay, read_overlay=read_overlay)

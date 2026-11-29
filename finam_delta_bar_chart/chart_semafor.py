@@ -77,6 +77,46 @@ def plot_sma_islands(fplt, axis, x, points):
     fplt.add_legend(f"Острова · SMA {points.attrs['ma_fast']}/{points.attrs['ma_slow']}", ax=axis)
 
 
+def draw_semafor(fplt, axis, x, points, *, depths, preset, offset):
+    """Рисует SMA и метки из points на ценовой оси axis по номерам баров x через fplt.
+
+    depths задаёт глубины уровней, preset — оформление, offset — отступ меток в единицах цены.
+    """
+    import pyqtgraph as pg
+
+    axis.vb.v_zoom_scale = 0.92
+    sun = sun_symbol()
+    plot_sma_islands(fplt, axis, x, points)
+    fplt.add_legend(f"Семафор · {preset.upper()}", ax=axis)
+    for level, (depth, (size, label)) in enumerate(zip(depths, LEVEL_STYLES), 1):
+        if not depth:
+            continue
+        for side, _, color, sign in MARKER_SIDES:
+            values = points[f"sf{level}_{side}"]
+            if not values.notna().any():
+                continue
+            shape, color = marker_style(level, preset, color, sun)
+            positions = (values + sign * offset).rename(f"sf{level}_{side}_display")
+            item = fplt.plot(x, positions, style="o", color=color, width=size / 7, ax=axis)
+            item.setSymbol(shape)
+            item.setSymbolPen(pg.mkPen(color, width=0.9))
+            item.setDownsampling(auto=False)
+            item.setZValue(19 + level)
+            if level == 3:
+                ring = pg.ScatterPlotItem(x=item.xData, y=item.yData, size=size + 8,
+                                          symbol="o", pen=pg.mkPen(RING_COLOUR, width=2),
+                                          brush=None, pxMode=True)
+                ring.setZValue(23)
+                axis.addItem(ring, ignoreBounds=True)
+            if preset == "fxi" and level == 3:
+                center = fplt.plot(x, positions.rename(f"sf{level}_{side}_center"),
+                                   style="o", color=FXI_CENTER_COLOUR, width=6 / 7,
+                                   ax=axis, zoomscale=False)
+                center.setDownsampling(auto=False)
+                center.setZValue(24)
+        fplt.add_legend(f"СФ {depth} · {label}", ax=axis)
+
+
 def show_chart(bars, symbol, points, png=None, *, depths, preset, offset):
     """Показывает bars инструмента symbol с метками и SMA из points или сохраняет png.
 
@@ -84,40 +124,8 @@ def show_chart(bars, symbol, points, png=None, *, depths, preset, offset):
     offset — декоративный отступ в единицах цены.
     """
     def draw_overlay(fplt, axis, x):
-        """Рисует острова, метки и контуры на ценовой оси axis по номерам баров x через finplot."""
-        import pyqtgraph as pg
-
-        axis.vb.v_zoom_scale = 0.92
-        sun = sun_symbol()
-        plot_sma_islands(fplt, axis, x, points)
-        fplt.add_legend(f"Семафор · {preset.upper()}", ax=axis)
-        for level, (depth, (size, label)) in enumerate(zip(depths, LEVEL_STYLES), 1):
-            if not depth:
-                continue
-            for side, _, color, sign in MARKER_SIDES:
-                values = points[f"sf{level}_{side}"]
-                if not values.notna().any():
-                    continue
-                shape, color = marker_style(level, preset, color, sun)
-                positions = (values + sign * offset).rename(f"sf{level}_{side}_display")
-                item = fplt.plot(x, positions, style="o", color=color, width=size / 7, ax=axis)
-                item.setSymbol(shape)
-                item.setSymbolPen(pg.mkPen(color, width=0.9))
-                item.setDownsampling(auto=False)
-                item.setZValue(19 + level)
-                if level == 3:
-                    ring = pg.ScatterPlotItem(x=item.xData, y=item.yData, size=size + 8,
-                                              symbol="o", pen=pg.mkPen(RING_COLOUR, width=2),
-                                              brush=None, pxMode=True)
-                    ring.setZValue(23)
-                    axis.addItem(ring, ignoreBounds=True)
-                if preset == "fxi" and level == 3:
-                    center = fplt.plot(x, positions.rename(f"sf{level}_{side}_center"),
-                                       style="o", color=FXI_CENTER_COLOUR, width=6 / 7,
-                                       ax=axis, zoomscale=False)
-                    center.setDownsampling(auto=False)
-                    center.setZValue(24)
-            fplt.add_legend(f"СФ {depth} · {label}", ax=axis)
+        """Рисует Семафор и SMA на оси axis по номерам баров x через fplt."""
+        draw_semafor(fplt, axis, x, points, depths=depths, preset=preset, offset=offset)
 
     def read_overlay(index):
         """Возвращает значения SMA и цены меток бара index без декоративного отступа."""

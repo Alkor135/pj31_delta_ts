@@ -8,7 +8,7 @@
 
 ## Запуск
 
-`chart.py` открывает основной график и ручной бэктест. [`chart_2_supertrend.py`](#график-с-двумя-supertrend) открывает график с двумя линиями Supertrend, [`chart_claster_max_volume.py`](#график-с-максимальными-объёмами-в-кластерах) показывает цены максимальных объёмов, а [`chart_semafor.py`](#график-с-семафорами) рисует семафоры и острова SMA. [`chart_semafor_backtest.py`](#ручной-бэктест-с-семафорами) запускает торговый прогон с этими индикаторами. [`chart_HA_backtest.py`](#ручной-бэктест-с-хайкен-аши) открывает прогон со свечами Хайкен Аши. Вспомогательные модули находятся в [`src`](src/README.md).
+`chart.py` открывает основной график и ручной бэктест. [`chart_2_supertrend.py`](#график-с-двумя-supertrend) открывает график с двумя линиями Supertrend, [`chart_claster_max_volume.py`](#график-с-максимальными-объёмами-в-кластерах) показывает цены максимальных объёмов, а [`chart_semafor.py`](#график-с-семафорами) рисует семафоры и острова SMA. [`chart_semafor_and_max_vol.py`](#график-с-семафором-sma-и-максимальным-объёмом) совмещает Семафор, острова SMA и цены максимальных объёмов. [`chart_semafor_backtest.py`](#ручной-бэктест-с-семафорами) запускает торговый прогон с Семафором и SMA. [`chart_HA_backtest.py`](#ручной-бэктест-с-хайкен-аши) открывает прогон со свечами Хайкен Аши. Вспомогательные модули находятся в [`src`](src/README.md).
 
 Команды для PowerShell из корня `pj31_delta_ts`. Используется локальное окружение `.venv`. Перед первым запуском установите зависимости командой `.\.venv\Scripts\python.exe -m pip install -r requirements.txt`.
 
@@ -107,6 +107,18 @@ $python = '.\.venv\Scripts\python.exe'
 & $python .\finam_delta_bar_chart\chart_semafor.py --symbol RTS --date 2026-11-11
 & $python -m finam_delta_bar_chart.chart_semafor --symbol MIX --start 2026-11-11 --history-start 2026-11-09 --date 2026-11-11 --preset fxi --depths 0 12 34 --png MIX_semafor.png
 & $python -m finam_delta_bar_chart.chart_semafor --symbol MIX --date 2026-11-11 --history-start 2026-11-10 --ma-fast 3 --ma-slow 34
+```
+
+## График с Семафором, SMA и максимальным объёмом
+
+`chart_semafor_and_max_vol.py` показывает метки Семафора, острова SMA и синие точки цены максимального объёма на одной ценовой панели. При наведении на бар видны значения SMA, цены меток и цена кластера с объёмом в контрактах.
+
+Скрипт принимает все [параметры графика с семафорами](#график-с-семафорами), включая пресет, глубины, периоды SMA, диапазон, корень архивов и `--png`. Скрытая предыстория `--history-start` используется для прогрева Семафора и SMA. Кластеры загружаются или рассчитываются только для видимых сессий и используют [общий кэш кластеров](#график-с-максимальными-объёмами-в-кластерах).
+
+```powershell
+$python = '.\.venv\Scripts\python.exe'
+& $python .\finam_delta_bar_chart\chart_semafor_and_max_vol.py --symbol RTS --date 2026-11-11
+& $python -m finam_delta_bar_chart.chart_semafor_and_max_vol --symbol MIX --start 2026-11-10 --history-start 2026-11-09 --date 2026-11-11 --ma-fast 3 --ma-slow 34 --png MIX_semafor_and_max_vol.png
 ```
 
 ## Ручной бэктест с семафорами
