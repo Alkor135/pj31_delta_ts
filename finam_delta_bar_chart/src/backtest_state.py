@@ -3,6 +3,8 @@ r"""Хранит состояние прогонов с Семафором ил�
 Атомарно сохраняет настройки, контрольную сумму свечей, шаг и позиции.
 При продолжении проверяет свечи и восстанавливает CSV из JSON. Блокировка
 удерживается до закрытия окна и освобождается при завершении процесса.
+Для прежних сохранений при необходимости восстанавливает точные интенсивности
+по тикам, чтобы сверить исходную контрольную сумму свечей.
 Команды ниже запускаются из корня проекта.
     .\.venv\Scripts\python.exe -m finam_delta_bar_chart.chart_semafor_backtest --trades MIX_semafor.csv --symbol MIX
     .\.venv\Scripts\python.exe -m finam_delta_bar_chart.chart_semafor_backtest --resume MIX_semafor.state.json
@@ -15,6 +17,7 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 from errno import EACCES, EAGAIN
 from hashlib import sha256
+from itertools import groupby
 import json
 from math import isfinite
 import os
@@ -22,8 +25,13 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from .backtest import Backtest, Position
+from .delta_core import read_day
+from .finam_archives import archive_folder
+from .trade_rates import RATE_PRECISION, trade_rates
 
-STATE_VERSION = 1
+STATE_VERSION = 2
+UNROUNDED_STATE_VERSION = 1
+BARS_CHANGED_MESSAGE = "Свечи сохранённого прогона изменились. Восстановите исходные данные."
 
 
 @dataclass(frozen=True)
@@ -92,6 +100,7 @@ class SavedRun:
     fingerprint: str
     cursor: int
     positions: tuple
+    version: int
 
 
 @contextmanager
@@ -124,6 +133,24 @@ def bars_fingerprint(bars, first):
     return digest.hexdigest()
 
 
+def legacy_rate_bars(bars, config):
+    """Перечисляет копии свечей bars с исходными интенсивностями из ZIP по config.
+
+    Читает тики для сверки подписи бэктеста, сохранённого до округления.
+    Если интенсивность отличается от результата округления, поднимает ValueError.
+    """
+    folder = archive_folder(config.input_root, config.symbol)
+    for day, session in groupby(bars, key=lambda bar: bar["end_time"][:10]):
+        day = date.fromisoformat(day)
+        ticks = read_day(folder / f"{day:%Y%m%d}.zip", day)
+        for bar in session:
+            buy_rate, sell_rate = trade_rates(ticks, bar["start_row"] - 1, bar["end_row"] - 1)
+            if (round(buy_rate, RATE_PRECISION), round(sell_rate, RATE_PRECISION)) != (
+                    bar["buy_rate"], bar["sell_rate"]):
+                raise ValueError(BARS_CHANGED_MESSAGE)
+            yield dict(bar, buy_rate=buy_rate, sell_rate=sell_rate)
+
+
 def position_from_record(record):
     """Возвращает Position из record, восстанавливая точные десятичные цены."""
     entry = Decimal(record["entry_price"])
@@ -142,7 +169,7 @@ def position_from_record(record):
 
 
 def read_saved_run(path, resources, *, indicator="semafor"):
-    """Возвращает сохранённый прогон indicator из JSON по path с блокировкой в resources."""
+    """Читает прогон indicator текущей или прежней версии из JSON и удерживает блокировку в resources."""
     path = Path(path).resolve()
     if not path.is_file():
         raise FileNotFoundError(f"Файл состояния не найден — {path}")
@@ -150,7 +177,8 @@ def read_saved_run(path, resources, *, indicator="semafor"):
         locked.enter_context(state_lock(path))
         try:
             saved = json.loads(path.read_text(encoding="utf-8"))
-            if type(saved["version"]) is not int or saved["version"] != STATE_VERSION:
+            version = saved["version"]
+            if type(version) is not int or version not in (UNROUNDED_STATE_VERSION, STATE_VERSION):
                 raise ValueError("неподдерживаемая версия")
             csv_name = saved["csv_name"]
             csv_path = path.with_name(csv_name)
@@ -165,7 +193,7 @@ def read_saved_run(path, resources, *, indicator="semafor"):
         except (TypeError, KeyError, ValueError, InvalidOperation, OverflowError) as exc:
             raise ValueError(f"Не удалось прочитать состояние {path} — {exc}") from exc
         resources.enter_context(locked.pop_all())
-    return SavedRun(path, csv_path, config, saved["bars_sha256"], saved["cursor"], positions)
+    return SavedRun(path, csv_path, config, saved["bars_sha256"], saved["cursor"], positions, version)
 
 
 def matches_opening(bars, number, stamp, price, limit):
@@ -183,6 +211,7 @@ class SavedBacktest(Backtest):
         """Создаёт прогон bars с границей first и настройками config или восстанавливает saved.
 
         path задаёт новый CSV. resources держит блокировку прогона до выхода.
+        При восстановлении проверяет подпись, при необходимости по исходным тикам.
         """
         self.config = config
         self._resources = resources
@@ -191,8 +220,13 @@ class SavedBacktest(Backtest):
         visible = bars[first:]
         if saved is None:
             super().__init__(visible, config.symbol, path)
-        else:
+        elif saved.fingerprint == self._fingerprint or (
+            saved.version == UNROUNDED_STATE_VERSION
+            and saved.fingerprint == bars_fingerprint(legacy_rate_bars(bars, config), first)
+        ):
             self._restore(visible, saved)
+        else:
+            raise ValueError(BARS_CHANGED_MESSAGE)
 
     def _create_file(self, path):
         """Резервирует новый журнал path вместе с JSON и удерживает блокировку прогона."""
@@ -213,9 +247,7 @@ class SavedBacktest(Backtest):
             self._resources.enter_context(locked.pop_all())
 
     def _restore(self, bars, saved):
-        """Сверяет видимые bars со снимком saved и восстанавливает шаг и архив позиций."""
-        if saved.fingerprint != self._fingerprint:
-            raise ValueError("Свечи сохранённого прогона изменились. Восстановите исходные данные.")
+        """Проверяет шаг и позиции saved по видимым bars, восстанавливает прогон и CSV."""
         if not -1 <= saved.cursor <= len(bars):
             raise ValueError("Сохранённый шаг выходит за пределы диапазона")
         limit = min(saved.cursor + 1, len(bars))

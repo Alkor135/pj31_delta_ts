@@ -10,11 +10,13 @@ from contextlib import ExitStack
 import csv
 from datetime import date
 from decimal import Decimal
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
+from tests.test_finam_delta_chart import write_session
 from tests.test_manual_backtest import sample_bars
 
 
@@ -103,3 +105,40 @@ class BacktestStateTests(unittest.TestCase):
         changed[0]["high"] += 1
         with ExitStack() as second, self.assertRaisesRegex(ValueError, "Свечи.*изменились"):
             self.resume_session(second, changed)
+
+    def test_resumes_run_saved_before_rates_were_rounded(self):
+        from finam_delta_bar_chart.src.backtest_state import ResumeSettings, SavedBacktest, read_saved_run
+        from finam_delta_bar_chart.src.delta_core import build_bars, read_day
+
+        day = date(2026, 11, 10)
+        archives = self.folder / "data_finam_RTS_tick_zip"
+        archives.mkdir()
+        write_session(archives, day, [("10:00:00", 100, 3), ("10:00:01", 101, 4), ("10:00:03", 99, 1)])
+        bar, = build_bars(read_day(archives / "20261110.zip", day), 100)
+        raw = [dict(bar, buy_rate=1 / 3, sell_rate=1 / 3, volume_diff=0)]
+        rounded = [dict(bar, buy_rate=0.33, sell_rate=0.33, volume_diff=0)]
+        config = ResumeSettings("RTS", self.folder, day, day, None, indicator="ha")
+        with ExitStack() as first:
+            original = SavedBacktest(raw, 0, config, first, path=self.journal)
+            original.open_position("BUY")
+            positions = original.positions
+        state = json.loads(self.state_path.read_text(encoding="utf-8"))
+        state["version"] = 1
+        self.state_path.write_text(json.dumps(state), encoding="utf-8")
+
+        with ExitStack() as changed_run:
+            saved = read_saved_run(self.state_path, changed_run, indicator="ha")
+            changed = [dict(rounded[0], buy_rate=0.34)]
+            with self.assertRaisesRegex(ValueError, "Свечи.*изменились"):
+                SavedBacktest(changed, 0, saved.config, changed_run, saved=saved)
+
+        with ExitStack() as second:
+            saved = read_saved_run(self.state_path, second, indicator="ha")
+            resumed = SavedBacktest(rounded, 0, saved.config, second, saved=saved)
+            self.assertEqual(resumed.positions, positions)
+            resumed.forward()
+        (archives / "20261110.zip").unlink()
+        with ExitStack() as third:
+            saved = read_saved_run(self.state_path, third, indicator="ha")
+            resumed = SavedBacktest(rounded, 0, saved.config, third, saved=saved)
+            self.assertEqual(resumed.cursor, 1)

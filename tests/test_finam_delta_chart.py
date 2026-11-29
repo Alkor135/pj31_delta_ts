@@ -72,21 +72,25 @@ class ChartTests(unittest.TestCase):
                         history_volumes.append(offset)
                 write_session(folder, past, trades)
             trades = [("09:59:59", 100, 3), ("10:00:02", 101, 1000),
-                      ("10:00:02", 101, 1000), ("10:00:04", 99, 1)]
+                      ("10:00:02", 101, 1000), ("10:00:04", 99, 1), ("10:00:07", 99, 1)]
             write_session(folder, day, trades)
             tomorrow = day + timedelta(days=1)
             write_session(folder, tomorrow, [("10:00:02", 100, 7)])
             bars = chart.load_chart(root, "RTS", tomorrow, start=day)
             historical = [v + 5 for v in history_volumes[-20:]]
             self.assertEqual([bar["volume_diff"] for bar in bars[:3]],
-                             [(v * 20 - sum(historical)) / 20 for v in (1003, 2003, 2004)])
+                             [(v * 20 - sum(historical)) / 20 for v in (1003, 2003, 2005)])
             self.assertEqual(bars[3]["volume_diff"], (7 * 20 - sum(historical[1:]) - 2003) / 20)
-            self.assertEqual(bars[0]["buy_rate"], 1 / 3)
+            self.assertEqual(bars[0]["buy_rate"], 0.33)
             self.assertEqual(bars[1]["buy_rate"], 1)
-            self.assertEqual(bars[2]["sell_rate"], 1)
+            self.assertEqual(bars[2]["sell_rate"], 0.67)
             self.assertEqual(bars[3]["buy_rate"], 0)
             self.assertEqual(bars[3]["sell_rate"], 0)
             self.assertEqual([bar["is_complete"] for bar in bars], [1, 1, 0, 0])
+            with closing(sqlite3.connect(root / "delta_bar_finam_RTS" / "chart.sqlite3")) as db:
+                payload, = db.execute("SELECT bars FROM chart_days WHERE day=?", (str(day),)).fetchone()
+            saved = json.loads(zlib.decompress(payload))
+            self.assertEqual((saved[0]["buy_rate"], saved[2]["sell_rate"]), (0.33, 0.67))
 
     def test_weekend_bars_use_weekday_history(self):
         """Сверяет порог и разницу объёмов при переходе через две торговые выходные сессии."""
@@ -197,6 +201,25 @@ class DayCacheTests(unittest.TestCase):
              patch.object(chart, "session_bars", side_effect=AssertionError("повторный расчёт")):
             self.assertEqual(chart.load_chart(self.root, "RTS", self.end, self.start), bars)
             self.assertEqual(chart.load_chart(self.root, "RTS"), bars[-1:])
+
+    def test_rounds_saved_rates_without_recalculating_day(self):
+        bars = chart.load_chart(self.root, "RTS", self.start)
+        old_bars = [dict(bars[0], buy_rate=1 / 3, sell_rate=2 / 3)]
+        path = self.root / "delta_bar_finam_RTS" / "chart.sqlite3"
+        day = str(self.start)
+        with closing(sqlite3.connect(path)) as db:
+            signature, = db.execute("SELECT signature FROM chart_days WHERE day=?", (day,)).fetchone()
+            with db:
+                db.execute("UPDATE chart_days SET bars=? WHERE day=?",
+                           (zlib.compress(json.dumps(old_bars).encode()), day))
+            expected = [dict(bars[0], buy_rate=0.33, sell_rate=0.67)]
+            with patch.object(chart, "read_day", side_effect=AssertionError("повторное чтение тиков")):
+                self.assertEqual(chart.load_chart(self.root, "RTS", self.start), expected)
+            stored_signature, payload = db.execute(
+                "SELECT signature, bars FROM chart_days WHERE day=?", (day,)
+            ).fetchone()
+        self.assertEqual(stored_signature, signature)
+        self.assertEqual(json.loads(zlib.decompress(payload)), expected)
 
     def test_resume_after_interruption(self):
         """После остановки на второй сессии следующий запуск рассчитывает только её."""

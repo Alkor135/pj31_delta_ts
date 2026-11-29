@@ -2,7 +2,8 @@ r"""Дневной кэш графика Finam. Хранит в SQLite свеч�
 
 Проверяет версию расчёта, ZIP текущего дня и состав будних архивов окна.
 Каждый готовый день записывается отдельной транзакцией. Модуль вызывается
-из chart.py. Примеры запуска из корня проекта:
+из chart.py. При чтении готового дня округляет старые интенсивности до сотых
+и обновляет запись. Примеры запуска из корня проекта:
     .\.venv\Scripts\python.exe finam_delta_bar_chart\chart.py --symbol RTS --date 2026-11-11
     .\.venv\Scripts\python.exe finam_delta_bar_chart\chart.py --symbol MIX --start 2026-11-09 --date 2026-11-11
 """
@@ -16,6 +17,8 @@ from pathlib import Path
 import sqlite3
 from zipfile import ZipFile
 import zlib
+
+from .trade_rates import RATE_PRECISION
 
 
 def csv_identity(path):
@@ -31,6 +34,11 @@ def csv_identity(path):
 def chart_db_path(input_root, symbol):
     """Возвращает путь к chart.sqlite3 инструмента symbol под корнем архивов input_root."""
     return Path(input_root) / f"delta_bar_finam_{symbol}" / "chart.sqlite3"
+
+
+def pack_bars(bars):
+    """Кодирует список bars в сжатый JSON для записи в SQLite."""
+    return zlib.compress(json.dumps(bars, separators=(",", ":"), allow_nan=False).encode(), level=1)
 
 
 @contextmanager
@@ -84,7 +92,10 @@ class DayCache:
         return digest.hexdigest()
 
     def get(self, day):
-        """Возвращает свечи дня day, пустой список для дня без сделок или None для пересчёта."""
+        """Возвращает свечи дня day, пустой список для дня без сделок или None для пересчёта.
+
+        При необходимости округляет старые интенсивности и сохраняет исправленный список.
+        """
         row = self.db.execute("SELECT history_start, signature, bars FROM chart_days WHERE day=?",
                               (day.isoformat(),)).fetchone()
         if row is None:
@@ -93,14 +104,28 @@ class DayCache:
         if self._signature(day, date.fromisoformat(first) if first else None) != signature:
             return None
         try:
-            return json.loads(zlib.decompress(payload))
+            bars = json.loads(zlib.decompress(payload))
         except (ValueError, zlib.error):
             return None
+        changed = False
+        for bar in bars:
+            for field in ("buy_rate", "sell_rate"):
+                rate = bar.get(field)
+                if rate is not None:
+                    rounded = round(rate, RATE_PRECISION)
+                    if rate != rounded:
+                        bar[field] = rounded
+                        changed = True
+        if changed:
+            with self.db:
+                self.db.execute("UPDATE chart_days SET bars=? WHERE day=? AND signature=? AND bars=?",
+                                (pack_bars(bars), day.isoformat(), signature, payload))
+        return bars
 
     def save(self, day, first, bars):
         """Атомарно записывает список bars за day и начало окна first, равное None для пустого дня."""
         signature = self._signature(day, first)
-        payload = zlib.compress(json.dumps(bars, separators=(",", ":"), allow_nan=False).encode(), level=1)
+        payload = pack_bars(bars)
         with self.db:
             self.db.execute("""INSERT INTO chart_days(day, history_start, signature, bars) VALUES(?,?,?,?)
                 ON CONFLICT(day) DO UPDATE SET history_start=excluded.history_start,

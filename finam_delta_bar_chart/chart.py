@@ -10,6 +10,7 @@ r"""Строит график адаптивных дельта-баров из 
 При открытии графика и экспорте PNG нижней панели отводится около одной шестой высоты.
 Каждая рассчитанная сессия сохраняется в delta_bar_finam_RTS/chart.sqlite3 или
 delta_bar_finam_MIX/chart.sqlite3 под корнем архивов с полем volume_diff.
+Интенсивности покупок и продаж сохраняются с округлением до сотых.
 Повторный запуск читает готовые дни из базы. Консоль показывает ход загрузки.
 Даты указаны по Москве.
 Если архив за указанную дату отсутствует, консоль показывает полный путь к ZIP.
@@ -53,15 +54,17 @@ from zipfile import BadZipFile
 if __package__:
     from .src import BUY_COLOR, SELL_COLOR, VOLUME_DIFF_LABEL, WINDOW, delta_core, format_volume_diff
     from .src.day_cache import open_cache
-    from .src.delta_core import NS_SECOND, build_bars, calibrate, read_day
+    from .src.delta_core import build_bars, calibrate, read_day
     from .src.finam_archives import DEFAULT_ROOT, archive_folder, discover
     from .src.finplot_compat import load_finplot
+    from .src.trade_rates import RATE_PRECISION, trade_rates
 else:
     from src import BUY_COLOR, SELL_COLOR, VOLUME_DIFF_LABEL, WINDOW, delta_core, format_volume_diff
     from src.day_cache import open_cache
-    from src.delta_core import NS_SECOND, build_bars, calibrate, read_day
+    from src.delta_core import build_bars, calibrate, read_day
     from src.finam_archives import DEFAULT_ROOT, archive_folder, discover
     from src.finplot_compat import load_finplot
+    from src.trade_rates import RATE_PRECISION, trade_rates
 
 # Повышать при изменении локальных формул индикаторов или состава сохраняемых полей.
 CACHE_VERSION = "weekday-volume-diff-rates-v2"
@@ -135,28 +138,20 @@ class VolumeProfile:
 def session_bars(ticks, history, profiles):
     """Возвращает свечи дня ticks с порогом по history, интенсивностями и разницей объёмов по profiles.
 
+    Интенсивности покупок и продаж округляются до сотых.
     profiles содержит накопленные объёмы тех же будних сессий, что использует history.
     Разница рассчитана к московскому времени закрытия каждого бара.
     """
     bars = build_bars(ticks, calibrate(history).threshold)
-    values = ticks.path.values
-    previous = 0
     session_volume = 0
     session_count = len(profiles)
     for bar in bars:
         first, last = bar["start_row"] - 1, bar["end_row"] - 1
-        buys = sells = 0
-        for i in range(first, last + 1):
-            value = values[i]
-            buys += value > previous
-            sells += value < previous
-            previous = value
+        buy_rate, sell_rate = trade_rates(ticks, first, last)
         close = ticks.times[last]
-        # Доли секунды в архивах могут кодировать только порядок сделок.
-        seconds = max(1, close // NS_SECOND - ticks.times[first] // NS_SECOND)
         session_volume += bar["volume"]
         historical_volume = sum(profile.at(close) for profile in profiles)
-        bar.update(buy_rate=buys / seconds, sell_rate=sells / seconds,
+        bar.update(buy_rate=round(buy_rate, RATE_PRECISION), sell_rate=round(sell_rate, RATE_PRECISION),
                    volume_diff=(session_volume * session_count - historical_volume) / session_count)
     return bars
 
