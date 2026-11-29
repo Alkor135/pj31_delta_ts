@@ -7,8 +7,8 @@ r"""Запускает ручной бэктест с Семафором, мак
 
 Примеры из корня проекта:
     .\.venv\Scripts\python.exe .\finam_delta_bar_chart\chart_peak_backtest.py --help
-    .\.venv\Scripts\python.exe -m finam_delta_bar_chart.chart_peak_backtest --symbol MIX --date 2026-11-11 --trades MIX_peak.csv
-    .\.venv\Scripts\python.exe -m finam_delta_bar_chart.chart_peak_backtest --resume MIX_peak.state.json
+    .\.venv\Scripts\python.exe -m finam_delta_bar_chart.chart_peak_backtest --symbol MIX --start 2026-09-01 --history-start 2025-08-01 --trades .\finam_delta_bar_chart\backtests\MIX_peak.csv
+    .\.venv\Scripts\python.exe -m finam_delta_bar_chart.chart_peak_backtest --resume .\finam_delta_bar_chart\backtests\MIX_peak.state.json
 """
 
 if __package__:
