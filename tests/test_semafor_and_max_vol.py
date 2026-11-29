@@ -51,7 +51,8 @@ class SemaforAndMaxVolumeTests(unittest.TestCase):
                     break
             self.assertFalse(missing, f"На ценовой панели отсутствуют цвета индикаторов — {missing}")
 
-            cache = root / "delta_bar_finam_RTS" / "clusters.sqlite3"
+            cache = root / "delta_bar_finam_RTS" / "chart.sqlite3"
             with closing(sqlite3.connect(f"{cache.as_uri()}?mode=ro", uri=True)) as db:
                 days = db.execute("SELECT day FROM cluster_days").fetchall()
             self.assertEqual(days, [(day.isoformat(),)])
+            self.assertFalse(cache.with_name("clusters.sqlite3").exists())

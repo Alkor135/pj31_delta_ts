@@ -9,7 +9,8 @@ r"""Запускает ручной бэктест Finam с Семафором, 
 Команды ниже запускаются из корня проекта.
     .\.venv\Scripts\python.exe .\finam_delta_bar_chart\chart_semafor_max_vol_backtest.py --symbol RTS --date 2026-11-11
     .\.venv\Scripts\python.exe -m finam_delta_bar_chart.chart_semafor_max_vol_backtest --symbol MIX --start 2026-11-11 --date 2026-11-11 --history-start 2026-11-10 --trades MIX_semafor_max_vol.csv
-    .\.venv\Scripts\python.exe -m finam_delta_bar_chart.chart_semafor_max_vol_backtest --resume MIX_semafor_max_vol.state.json
+    .\.venv\Scripts\python.exe -m finam_delta_bar_chart.chart_semafor_max_vol_backtest --symbol MIX --start 2026-09-01 --history-start 2026-08-01 --trades .\finam_delta_bar_chart\backtests\MIX_semafor.csv
+    .\.venv\Scripts\python.exe -m finam_delta_bar_chart.chart_semafor_max_vol_backtest --resume .\finam_delta_bar_chart\backtests\MIX_semafor.state.json
 """
 
 if __package__:

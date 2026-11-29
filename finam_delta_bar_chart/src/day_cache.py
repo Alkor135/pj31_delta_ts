@@ -28,12 +28,17 @@ def csv_identity(path):
         return f"{csv.file_size}/{csv.CRC:08x}"
 
 
+def chart_db_path(input_root, symbol):
+    """Возвращает путь к chart.sqlite3 инструмента symbol под корнем архивов input_root."""
+    return Path(input_root) / f"delta_bar_finam_{symbol}" / "chart.sqlite3"
+
+
 @contextmanager
 def open_cache(input_root, symbol, archives, version):
-    """Открывает базу инструмента symbol под input_root для архивов archives и версии version."""
-    folder = Path(input_root) / f"delta_bar_finam_{symbol}"
-    folder.mkdir(parents=True, exist_ok=True)
-    with closing(sqlite3.connect(folder / "chart.sqlite3", timeout=30)) as db:
+    """Открывает дневной кэш баров в chart.sqlite3 для archives и версии расчёта version."""
+    path = chart_db_path(input_root, symbol)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with closing(sqlite3.connect(path, timeout=30)) as db:
         db.execute("""CREATE TABLE IF NOT EXISTS chart_days (
             day TEXT PRIMARY KEY, history_start TEXT, signature TEXT NOT NULL, bars BLOB NOT NULL
         )""")

@@ -104,6 +104,7 @@ class SemaforMaxVolumeBacktestTests(unittest.TestCase):
 
         self.run_window(plain_main, self.args, start)
         self.run_window(main, ["--resume", str(self.journal.with_suffix(".state.json"))], inspect)
-        cache = self.root / "delta_bar_finam_RTS" / "clusters.sqlite3"
+        cache = self.root / "delta_bar_finam_RTS" / "chart.sqlite3"
         with closing(sqlite3.connect(f"{cache.as_uri()}?mode=ro", uri=True)) as db:
             self.assertEqual(db.execute("SELECT day FROM cluster_days").fetchall(), [("2026-11-09",)])
+        self.assertFalse(cache.with_name("clusters.sqlite3").exists())

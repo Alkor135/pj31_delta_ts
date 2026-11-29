@@ -2,7 +2,8 @@ r"""Рассчитывает и кэширует максимальный объ
 
 Суммирует объём сделок по ценам между начальной и конечной строками бара.
 Цена максимального объёма и число контрактов сохраняются по дням в
-clusters.sqlite3. Запись зависит от содержимого ZIP и границ баров.
+chart.sqlite3. Запись зависит от содержимого ZIP и границ баров.
+Подходящие записи из прежнего clusters.sqlite3 копируются при запросе дня.
 Команда ниже запускает график из корня проекта.
     .\.venv\Scripts\python.exe -m finam_delta_bar_chart.chart_claster_max_volume --symbol RTS --date 2026-11-11
 """
@@ -13,10 +14,9 @@ from datetime import date
 from hashlib import sha256
 from itertools import groupby
 import json
-from pathlib import Path
 import sqlite3
 
-from .day_cache import csv_identity
+from .day_cache import chart_db_path, csv_identity
 from .delta_core import read_day
 from .finam_archives import archive_folder
 
@@ -64,10 +64,26 @@ def cached_clusters(db, day, signature, count):
     return levels if len(levels) == count else None
 
 
+def read_legacy_clusters(path, day, signature, count):
+    """Читает count кластеров дня day с подписью signature из прежней базы по пути path.
+
+    Открывает базу только для чтения. Если подходящая запись недоступна, возвращает None.
+    """
+    if not path.is_file():
+        return None
+    try:
+        with closing(sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)) as db:
+            return cached_clusters(db, day, signature, count)
+    except sqlite3.Error:
+        return None
+
+
 def load_clusters(input_root, symbol, bars, *, progress=None):
     """Возвращает кластеры в порядке bars для инструмента symbol под input_root.
 
-    Дневная запись обновляется целиком при смене состава ZIP или границ баров.
+    Сохраняет кластеры по дням в chart.sqlite3. Для пропущенной записи сначала
+    проверяет прежний кэш, затем при необходимости рассчитывает кластеры из ZIP.
+    Подпись записи учитывает содержимое ZIP и границы баров.
     progress при задании получает этап, счётчики дней, дату и название операции.
     """
     days = [(date.fromisoformat(day), list(group)) for day, group in
@@ -76,11 +92,12 @@ def load_clusters(input_root, symbol, bars, *, progress=None):
         return []
 
     source = archive_folder(input_root, symbol)
-    folder = Path(input_root) / f"delta_bar_finam_{symbol}"
-    folder.mkdir(parents=True, exist_ok=True)
+    path = chart_db_path(input_root, symbol)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    legacy_path = path.with_name("clusters.sqlite3")
     result = []
     hits = 0
-    with closing(sqlite3.connect(folder / "clusters.sqlite3", timeout=30)) as db:
+    with closing(sqlite3.connect(path, timeout=30)) as db:
         db.execute("""CREATE TABLE IF NOT EXISTS cluster_days (
             day TEXT PRIMARY KEY, signature TEXT NOT NULL, levels TEXT NOT NULL
         )""")
@@ -91,6 +108,9 @@ def load_clusters(input_root, symbol, bars, *, progress=None):
             key = json.dumps((CACHE_VERSION, identity, ranges), separators=(",", ":"))
             signature = sha256(key.encode()).hexdigest()
             levels = cached_clusters(db, day, signature, len(day_bars))
+            needs_save = levels is None
+            if needs_save:
+                levels = read_legacy_clusters(legacy_path, day, signature, len(day_bars))
             if progress is not None:
                 action = "из кэша" if levels is not None else "расчёт"
                 progress("Кластеры", done, len(days), day, action)
@@ -99,12 +119,13 @@ def load_clusters(input_root, symbol, bars, *, progress=None):
                 if csv_identity(archive) != identity:
                     raise ValueError(f"Архив изменился во время расчёта — {archive}. Повторите запуск.")
                 levels = calculate_clusters(ticks, day_bars)
+            else:
+                hits += 1
+            if needs_save:
                 with db:
                     db.execute("""INSERT INTO cluster_days(day, signature, levels) VALUES(?,?,?)
                         ON CONFLICT(day) DO UPDATE SET signature=excluded.signature, levels=excluded.levels""",
                                (day.isoformat(), signature, json.dumps(levels, separators=(",", ":"))))
-            else:
-                hits += 1
             result.extend(levels)
     if progress is not None:
         progress("Кластеры", len(days), len(days), days[-1][0], f"готово, из кэша {hits}")
