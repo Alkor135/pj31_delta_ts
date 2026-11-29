@@ -21,6 +21,14 @@ from .delta_core import read_day
 from .finam_archives import archive_folder
 
 CACHE_VERSION = "price-volume-v1"
+CLUSTER_COLOUR = "#0000ff"
+CLUSTER_LABEL = "Цена максимального объёма"
+
+
+def cluster_details(clusters, index):
+    """Возвращает подпись с ценой и объёмом из clusters для номера бара index с нуля."""
+    price, volume = clusters[index]
+    return f"Макс. кластер · цена {price:.12g} · {volume} контр."
 
 
 def calculate_clusters(ticks, bars):

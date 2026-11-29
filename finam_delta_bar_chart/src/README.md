@@ -5,7 +5,7 @@
 | `finam_archives.py` | Формирование пути к папке выбранного инструмента под `--input-root` и поиск в ней дневных ZIP. |
 | `delta_core.py` | Чтение тиков, калибровка порога дельты и расчёт свечей. |
 | `day_cache.py` | Чтение и запись рассчитанных дней, в том числе поля `volume_diff`, в SQLite с проверкой архивов и версии расчёта. |
-| `cluster_volume.py` | Суммирование объёмов сделок по ценам каждого бара, выбор максимума и сохранение дневных значений в `clusters.sqlite3` рядом с кэшем свечей. |
+| `cluster_volume.py` | Суммирование объёмов сделок по ценам каждого бара, выбор максимума, дневной кэш `clusters.sqlite3` и общие цвет, подпись и формат показаний кластера. |
 | `chart_view.py` | Общее окно свечей, интенсивностей и разницы объёма для расширенных графиков. Вызывающий скрипт передаёт функции отрисовки индикатора и формирования его показаний у курсора. |
 | `backtest.py` | Состояние ручного бэктеста, расчёт накопленного и дневного PnL, закрытие позиций и журнал CSV. Поле `entry_volume_diff` хранит разницу объёмов по предыдущему раскрытому бару той же сессии. |
 | `backtest_state.py` | Автосохранение шага, настроек и позиций прогонов с Семафором или Хайкен Аши в JSON. При продолжении проверяет индикатор и подпись свечей, восстанавливает CSV и блокирует параллельную запись в тот же прогон. |
@@ -14,7 +14,7 @@
 | `supertrend.py` | Расчёт Supertrend по максимуму, минимуму и закрытию баров. Первый ATR — среднее истинных диапазонов, следующие рассчитываются сглаживанием Уайлдера. |
 | `semafor.py` | Расчёт трёх уровней CountZZ и островов SMA из `pj24_delta_bars`. Скользящие экстремумы фильтруются по допуску и расстоянию, средние строятся по ценам закрытия. |
 | `semafor_style.py` | Общие цвета, размеры, формы меток и формат показаний СФ/SMA для графика и бэктеста. |
-| `semafor_replay.py` | Обновление СФ/SMA на ценовой панели по доступным свечам при перемещении курсора. |
+| `semafor_replay.py` | Обновление СФ/SMA по доступным свечам. В прогоне с кластерами показывает точки и объёмы только раскрытых баров. |
 | `ha_replay.py` | Преобразование раскрытых дельта-баров в свечи Хайкен Аши и вывод их OHLC в показаниях. При откате удаляет скрытые свечи. |
 | `__init__.py` | Окно из 20 исторических сессий, цвета и формат разницы объёмов для графика и бэктеста. |
 
@@ -33,6 +33,7 @@
 .\.venv\Scripts\python.exe -m finam_delta_bar_chart.chart_semafor --symbol RTS --depths 5 12 34 --ma-fast 3 --ma-slow 34
 .\.venv\Scripts\python.exe -m finam_delta_bar_chart.chart_semafor_backtest --symbol RTS --date 2026-11-11 --history-start 2026-11-10
 .\.venv\Scripts\python.exe -m finam_delta_bar_chart.chart_semafor_backtest --resume MIX_semafor.state.json
+.\.venv\Scripts\python.exe -m finam_delta_bar_chart.chart_semafor_max_vol_backtest --resume MIX_semafor.state.json
 .\.venv\Scripts\python.exe -m finam_delta_bar_chart.chart_HA_backtest --symbol RTS --date 2026-11-11 --history-start 2026-11-10
 .\.venv\Scripts\python.exe -m finam_delta_bar_chart.chart_HA_backtest --resume MIX_HA.state.json
 ```

@@ -21,26 +21,20 @@ from zipfile import BadZipFile
 if __package__:
     from .chart import ConsoleProgress, load_chart
     from .src.chart_view import show_delta_chart
-    from .src.cluster_volume import load_clusters
+    from .src.cluster_volume import CLUSTER_COLOUR, CLUSTER_LABEL, cluster_details, load_clusters
     from .src.finam_archives import DEFAULT_ROOT
 else:
     from chart import ConsoleProgress, load_chart
     from src.chart_view import show_delta_chart
-    from src.cluster_volume import load_clusters
+    from src.cluster_volume import CLUSTER_COLOUR, CLUSTER_LABEL, cluster_details, load_clusters
     from src.finam_archives import DEFAULT_ROOT
 
 
 def draw_clusters(fplt, axis, x, clusters):
     """Рисует через fplt цены из пар clusters на оси axis по номерам баров x."""
     prices = [price for price, _ in clusters]
-    fplt.plot(x, prices, ax=axis, style="o", color="#0000ff", width=0.8,
-              zoomscale=False, legend="Цена максимального объёма")
-
-
-def cluster_details(clusters, index):
-    """Возвращает подпись с ценой и объёмом из clusters для номера бара index с нуля."""
-    price, volume = clusters[index]
-    return f"Макс. кластер · цена {price:.12g} · {volume} контр."
+    fplt.plot(x, prices, ax=axis, style="o", color=CLUSTER_COLOUR, width=0.8,
+              zoomscale=False, legend=CLUSTER_LABEL)
 
 
 def show_chart(bars, symbol, clusters, png=None):

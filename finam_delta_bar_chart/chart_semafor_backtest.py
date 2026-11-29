@@ -30,15 +30,28 @@ if __package__:
     from .chart import ConsoleProgress
     from .chart_semafor import load_semafor_range, semafor_parser, semafor_settings
     from .src.backtest_state import ResumeSettings, SavedBacktest, read_saved_run
+    from .src.cluster_volume import load_clusters
 else:
     from chart import ConsoleProgress
     from chart_semafor import load_semafor_range, semafor_parser, semafor_settings
     from src.backtest_state import ResumeSettings, SavedBacktest, read_saved_run
+    from src.cluster_volume import load_clusters
 
 
 def main(argv=None):
     """Разбирает argv, начинает или продолжает ручной прогон и возвращает код завершения."""
-    parser = semafor_parser("Ручной бэктест Finam с Семафором и островами SMA")
+    return _run_backtest(argv)
+
+
+def _run_backtest(argv, *, show_max_volume=False):
+    """Запускает или восстанавливает прогон по argv и возвращает код завершения.
+
+    При show_max_volume загружает максимумы объёма для торговых баров и показывает их на графике.
+    """
+    description = "Ручной бэктест Finam с Семафором и островами SMA"
+    if show_max_volume:
+        description += " и максимальным объёмом по ценам"
+    parser = semafor_parser(description)
     journal = parser.add_mutually_exclusive_group()
     journal.add_argument("--trades", type=Path, help="путь к новому CSV позиций")
     journal.add_argument("--resume", type=Path, help="продолжить прогон из JSON с сохранёнными настройками")
@@ -56,10 +69,12 @@ def main(argv=None):
             try:
                 bars, first = load_semafor_range(source.input_root, source.symbol, end, source.start,
                                                  history_start=source.history_start, progress=progress)
+                if first == len(bars):
+                    raise ValueError("Для бэктеста нужен хотя бы один бар в торговом диапазоне")
+                clusters = (load_clusters(source.input_root, source.symbol, bars[first:], progress=progress)
+                            if show_max_volume else None)
             finally:
                 progress.finish_line()
-            if first == len(bars):
-                raise ValueError("Для бэктеста нужен хотя бы один бар в торговом диапазоне")
 
             config = saved.config if saved is not None else ResumeSettings(
                 source.symbol, source.input_root.resolve(), date.fromisoformat(bars[first]["start_time"][:10]),
@@ -70,12 +85,14 @@ def main(argv=None):
             print(f"Файл состояния: {session.state_path}", flush=True)
             if __package__:
                 from .src.backtest_window import show_backtest
-                from .src.semafor_replay import SemaforReplayChart
+                from .src.semafor_replay import SemaforMaxVolumeReplayChart, SemaforReplayChart
             else:
                 from src.backtest_window import show_backtest
-                from src.semafor_replay import SemaforReplayChart
+                from src.semafor_replay import SemaforMaxVolumeReplayChart, SemaforReplayChart
 
-            chart_factory = partial(SemaforReplayChart, history=bars[:first], settings=config.settings,
+            chart_factory = (partial(SemaforMaxVolumeReplayChart, clusters=clusters)
+                             if show_max_volume else SemaforReplayChart)
+            chart_factory = partial(chart_factory, history=bars[:first], settings=config.settings,
                                     preset=config.preset, offset=config.offset)
             show_backtest(session, chart_factory=chart_factory, toggle_legend=True, individual_close=True)
     except (ImportError, OSError, ValueError, BadZipFile, sqlite3.Error) as exc:

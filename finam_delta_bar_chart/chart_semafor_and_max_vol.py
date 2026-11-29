@@ -9,6 +9,7 @@ r"""Показывает Семафор, острова SMA и цены макс
 Команды ниже запускаются из корня проекта.
     .\.venv\Scripts\python.exe .\finam_delta_bar_chart\chart_semafor_and_max_vol.py --symbol RTS --date 2026-11-11
     .\.venv\Scripts\python.exe -m finam_delta_bar_chart.chart_semafor_and_max_vol --symbol MIX --start 2026-11-10 --history-start 2026-11-09 --date 2026-11-11 --ma-fast 3 --ma-slow 34 --png MIX_semafor_and_max_vol.png
+    .\.venv\Scripts\python.exe -m finam_delta_bar_chart.chart_semafor_and_max_vol --symbol MIX --start 2026-09-01 --history-start 2026-08-01
 """
 
 from pathlib import Path

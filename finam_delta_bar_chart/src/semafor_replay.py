@@ -3,9 +3,11 @@ r"""Рисует семафоры и острова SMA в ручном бэкт
 При перемещении курсора рассчитывает индикаторы по скрытой предыстории
 и завершённым свечам прогона. На ценовой панели показывает раскрытые метки,
 острова и интенсивности. Крупные солнышки обведены синим кольцом.
+График с кластерами дополнительно показывает цены и объёмы раскрытых баров.
 Границы московских дат рисует общее окно бэктеста.
-Команда ниже запускается из корня проекта.
+Команды ниже запускаются из корня проекта.
     .\.venv\Scripts\python.exe -m finam_delta_bar_chart.chart_semafor_backtest --symbol RTS --date 2026-11-11
+    .\.venv\Scripts\python.exe -m finam_delta_bar_chart.chart_semafor_max_vol_backtest --symbol RTS --date 2026-11-11
 """
 
 from itertools import chain
@@ -14,6 +16,7 @@ import numpy as np
 import pyqtgraph as pg
 
 from .backtest_window import ReplayChart
+from .cluster_volume import CLUSTER_COLOUR, CLUSTER_LABEL, cluster_details
 from .semafor import DEFAULT_MA_FAST, DEFAULT_MA_SLOW, calculate_semafor
 from .semafor_style import (
     FXI_CENTER_COLOUR, ISLAND_COLOURS, LEVEL_STYLES, MARKER_SIDES, RING_COLOUR,
@@ -117,4 +120,39 @@ class SemaforReplayChart(ReplayChart):
             indicators = semafor_details(self.points, index, self.settings["depths"])
             if indicators:
                 details += f" · {indicators}"
+        return details
+
+
+class SemaforMaxVolumeReplayChart(SemaforReplayChart):
+    """Дополняет Семафор и SMA отметками цены максимального объёма раскрытых баров."""
+
+    def __init__(self, session, history, *, settings, preset, offset, clusters):
+        """Создаёт график session с предысторией history и настройками Семафора.
+
+        clusters содержит пары (цена, объём) в порядке торговых баров session.
+        settings задаёт расчёт Семафора и SMA, preset и offset задают вид и отступ меток.
+        """
+        self.clusters = clusters
+        super().__init__(session, history, settings=settings, preset=preset, offset=offset)
+
+    def _setup_overlays(self):
+        """Создаёт индикаторы Семафора и SMA и добавляет точки кластеров в легенду."""
+        super()._setup_overlays()
+        self.cluster_markers = pg.ScatterPlotItem(symbol="o", size=7, pen=None, brush=pg.mkBrush(CLUSTER_COLOUR))
+        self.cluster_markers.setZValue(18)
+        self.price.addItem(self.cluster_markers, ignoreBounds=True)
+        self.legend.addItem(self.cluster_markers, CLUSTER_LABEL)
+
+    def _draw_overlays(self, first, stop):
+        """Рисует индикаторы раскрытых баров [first, stop) и возвращает границы масштаба."""
+        bounds = super()._draw_overlays(first, stop)
+        prices = [price for price, _ in self.clusters[first:stop]]
+        self.cluster_markers.setData(np.arange(first, stop), prices)
+        return bounds
+
+    def _bar_details(self, index):
+        """Добавляет цену и объём кластера в показания раскрытого бара index."""
+        details = super()._bar_details(index)
+        if 0 <= index < self.completed_count:
+            details += f" · {cluster_details(self.clusters, index)}"
         return details
