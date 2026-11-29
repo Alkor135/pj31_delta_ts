@@ -2,7 +2,8 @@ r"""Показывает дельта-бары, индикаторы и пози
 
 По стрелкам меняет бар или открывает позицию, по C закрывает все позиции.
 Окно показывает раскрытые данные, показатели последнего завершённого бара и
-бара под курсором, треугольники входа и выхода, позиции и PnL.
+бара под курсором, треугольники входа и выхода, позиции и PnL. В сводке
+показаны общие счётчики позиций и число входов и выходов за дату текущего бара.
 Обычный бэктест рисует разницу
 объёмов знаковыми столбцами. Бэктесты с Семафором и Хайкен Аши используют
 ценовую панель с разделителями дат, кнопкой легенды и закрытием по строкам.
@@ -22,7 +23,7 @@ from math import ceil, floor
 import numpy as np
 import pyqtgraph as pg
 from PyQt6.QtCore import QRectF, Qt
-from PyQt6.QtGui import QColor, QKeySequence, QPainter, QShortcut
+from PyQt6.QtGui import QKeySequence, QPainter, QShortcut
 from PyQt6.QtWidgets import (QAbstractItemView, QGraphicsProxyWidget, QHBoxLayout, QHeaderView, QLabel, QMainWindow,
                              QPushButton, QSizePolicy, QSplitter, QTableWidget, QTableWidgetItem,
                              QVBoxLayout, QWidget)
@@ -63,7 +64,7 @@ class BarReadout(QLabel):
             super().paintEvent(event)
             return
         with QPainter(self) as painter:
-            painter.setPen(QColor("#263a40"))
+            painter.setPen(self.palette().color(self.foregroundRole()))
             painter.translate(rect.topLeft())
             painter.scale(rect.width() / width, 1)
             painter.drawText(QRectF(0, 0, width, rect.height()), self.alignment(), self.text())
@@ -391,7 +392,8 @@ class BacktestWindow(QMainWindow):
         splitter.addWidget(self.chart)
         ledger = QWidget()
         ledger_layout = QVBoxLayout(ledger)
-        self.summary = QLabel()
+        self.summary = BarReadout()
+        self.summary.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         ledger_layout.addWidget(self.summary)
         headers = {
             "position_id": "№", "symbol": "Инструмент", "side": "Позиция",
@@ -494,21 +496,29 @@ class BacktestWindow(QMainWindow):
         self.table.scrollToBottom()
 
     def refresh_pnl(self):
-        """Обновляет накопленный и дневной PnL, число позиций и число московских дат с входами."""
+        """Обновляет PnL, общие счётчики позиций, входы и выходы за текущую московскую дату."""
         session = self.session
         price = session.mark_price
+        bar = session.bar_at(session.cursor - 1 if session.finished else session.cursor)
+        day = bar["start_time"][:10] if bar else None
         opened = 0
+        opened_today = closed_today = 0
         entry_days = set()
         for row, position in enumerate(session.positions):
-            entry_days.add(position.entry_time[:10])
+            entry_day = position.entry_time[:10]
+            entry_days.add(entry_day)
+            opened_today += entry_day == day
             if position.exit_bar is None:
                 opened += 1
                 item = self.table.item(row, self.open_pnl_column)
                 item.setText(f"{position.pnl_at(price):+f}" if price is not None else "—")
+            elif position.exit_time[:10] == day:
+                closed_today += 1
         self.summary.setText(f"Реализованный PnL: {session.realized_pnl:+f} п.     "
                              f"Нереализованный PnL: {session.unrealized_pnl:+f} п.     "
-                             f"Общий дневной PnL: {session.daily_pnl:+f} п.     "
                              f"Закрыто: {len(session.positions) - opened}     Открыто: {opened}     "
+                             f"Общий дневной PnL: {session.daily_pnl:+f} п.     "
+                             f"Закрыто в тек. день: {closed_today}     Открыто в тек. день: {opened_today}     "
                              f"Торговых дней с входами: {len(entry_days)}")
 
 

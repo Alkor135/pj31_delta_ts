@@ -188,16 +188,21 @@ class SemaforBacktestTests(unittest.TestCase):
         window.buttons[2].click()
         window.buttons[1].click()
         window.table.cellWidget(0, 0).click()
-        prefix = "Реализованный PnL: +2.3 п.     Нереализованный PnL: +2.3 п.     Общий дневной PnL: +4.6 п."
+        prefix = ("Реализованный PnL: +2.3 п.     Нереализованный PnL: +2.3 п.     "
+                  "Закрыто: 1     Открыто: 1     Общий дневной PnL: +4.6 п.     "
+                  "Закрыто в тек. день: 1     Открыто в тек. день: 2")
         self.assertTrue(window.summary.text().startswith(prefix))
 
         window.buttons[1].click()
         self.assertIn("Общий дневной PnL: -4.2 п.", window.summary.text())
+        self.assertIn("Закрыто в тек. день: 0     Открыто в тек. день: 0", window.summary.text())
         window.table.cellWidget(1, 0).click()
         self.assertIn("Общий дневной PnL: -4.2 п.", window.summary.text())
+        self.assertIn("Закрыто в тек. день: 1     Открыто в тек. день: 0", window.summary.text())
         window.buttons[2].click()
         window.buttons[1].click()
         self.assertIn("Общий дневной PnL: -3.2 п.", window.summary.text())
+        self.assertIn("Закрыто в тек. день: 1     Открыто в тек. день: 1", window.summary.text())
 
         window.buttons[0].click()
         self.assertIn("Общий дневной PnL: -4.2 п.", window.summary.text())

@@ -1,9 +1,9 @@
 """Показывает прогноз на текущем открытии и калибровку по уже раскрытым исходам бэктеста."""
 
 from PyQt6.QtWidgets import (QAbstractItemView, QCheckBox, QDialog, QDialogButtonBox, QHBoxLayout,
-                             QLabel, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout)
+                             QPushButton, QSizePolicy, QTableWidget, QTableWidgetItem, QVBoxLayout)
 
-from .backtest_window import BacktestWindow
+from .backtest_window import BacktestWindow, BarReadout
 
 
 def percent(value):
@@ -15,12 +15,14 @@ class PeakWindow(BacktestWindow):
     """Дополняет график Семафора панелью вероятностей и проверкой прогнозов."""
 
     def __init__(self, session, **options):
-        """Создаёт окно прогона session с параметрами графика options и панелью месячной модели."""
+        """Создаёт окно прогона session с параметрами графика options и однострочной панелью прогноза."""
         super().__init__(session, **options)
         self.setWindowTitle(f"{session.symbol} · Ручной бэктест по пикам")
         row = QHBoxLayout()
-        self.prediction = QLabel()
-        self.prediction.setWordWrap(True)
+        self.prediction = BarReadout()
+        self.prediction.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.prediction.setToolTip("Направление веера доступно после 34 закрытых баров за день. "
+                                   "Изменение ширины за три бара — после 37, если средний диапазон ненулевой.")
         row.addWidget(self.prediction, 1)
         button = QPushButton("Статистика прогнозов")
         button.clicked.connect(self.show_statistics)
@@ -34,7 +36,7 @@ class PeakWindow(BacktestWindow):
         self.refresh_prediction()
 
     def refresh_prediction(self):
-        """Показывает условные вероятности, состояние веера и доступность ручного входа."""
+        """Показывает вероятности, направление веера, изменение его ширины и доступность входа."""
         active = self.session.can_enter
         for button in self.buttons[2:4]:
             button.setEnabled(active)
@@ -50,11 +52,12 @@ class PeakWindow(BacktestWindow):
         else:
             direction = f"Если пик состоится · покупатели {percent(buy)} · продавцы {percent(1 - buy)}"
         fan = {None: "прогрев", -1: "вниз", 0: "смешанный", 1: "вверх"}[point["fan"]]
-        shape = {-1: ", сужается", 0: ", стабилен", 1: ", расширяется"}.get(point["shape"], "")
+        shape = {None: "недостаточно данных", -1: "сужение", 0: "почти без изменений",
+                 1: "расширение"}[point["shape"]]
         gate = "Вход разрешён" if active else "Вход вне окна 10:00–16:00 в будни"
         self.prediction.setText(
-            f"{direction}     |     Пик до конца дня {percent(point['event'])}\n"
-            f"Веер 5/13/34 · {fan}{shape}     |     {gate}     |     История {point['months']}/12 мес."
+            f"{direction}  |  Пик до конца дня {percent(point['event'])}  |  "
+            f"Веер 5/13/34 · {fan}  |  Ширина · {shape}  |  {gate}  |  История {point['months']}/12 мес."
         )
 
     def show_statistics(self):

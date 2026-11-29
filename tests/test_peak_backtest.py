@@ -141,7 +141,9 @@ class PeakTests(unittest.TestCase):
         import pyqtgraph as pg
         self.app = pg.mkQApp()
         self.insert("2026-10-01", [(60, 1), (1, 65)])
-        bars = [dict(sample_bars()[0], **bar) for bar in candles(self.day, [(60, 1), (1, 65), (1, 2)])]
+        rates = [(60, 1), (1, 65)] + [(1, 2)] * 50
+        bars = [dict(sample_bars()[0], **bar) for bar in candles(self.day, rates)]
+        bars[37]["high"] += 30
         path = self.root / "gui.csv"
 
         def inspect(window):
@@ -150,6 +152,8 @@ class PeakTests(unittest.TestCase):
             window.buttons[1].click()
             self.assertIn("66,7%", window.prediction.text())
             self.assertIn("100,0%", window.prediction.text())
+            self.assertRegex(window.prediction.text(), r"^Если пик состоится.*Веер 5/13/34.*История")
+            self.assertFalse(window.prediction.wordWrap())
             window.buttons[2].click()
             window.buttons[1].click()
             self.assertEqual(window.session.positions[0].exit_bar, 3)
@@ -160,6 +164,11 @@ class PeakTests(unittest.TestCase):
             window.buttons[0].click()
             self.assertIn("66,7%", window.prediction.text())
             self.assertEqual(sum(g["resolved"] for g in window.session.forecast_statistics()), 0)
+            for index, state in ((34, "недостаточно данных"), (37, "почти без изменений"),
+                                 (38, "сужение"), (51, "расширение")):
+                while window.session.cursor < index:
+                    window.buttons[1].click()
+                self.assertIn(f"Веер 5/13/34 · вверх  |  Ширина · {state}", window.prediction.text())
 
         with patch.object(launcher, "load_semafor_range", return_value=(bars, 0)), \
              patch.object(launcher, "load_clusters", return_value=[(100, 10)]*len(bars)):
