@@ -180,9 +180,9 @@ def load_chart(input_root, symbol, end=None, start=None, *, progress=None):
 
 
 def chart_range_parser(description):
-    """Создаёт парсер с описанием description и параметрами диапазона с предысторией."""
+    """Создаёт парсер диапазона с предысторией; в справке показывает выбранный по умолчанию инструмент."""
     parser = argparse.ArgumentParser(description=description)
-    parser.add_argument("--symbol", choices=("RTS", "MIX"), default="RTS", help="инструмент (по умолчанию RTS)")
+    parser.add_argument("--symbol", choices=("RTS", "MIX"), default="RTS", help="инструмент (по умолчанию %(default)s)")
     parser.add_argument("--date", "--end", dest="date", type=date.fromisoformat,
                         help="последний день графика ГГГГ-ММ-ДД (по умолчанию последняя сессия с тиками)")
     parser.add_argument("--start", type=date.fromisoformat, help="первый видимый день графика включительно")

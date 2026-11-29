@@ -45,6 +45,7 @@ class Position:
     entry_sell_rate: float | None = None
     close_buy_rate: float | None = None
     close_sell_rate: float | None = None
+    exit_at_close: bool = False
 
     def pnl_at(self, price):
         """Возвращает PnL одного контракта в пунктах при оценке по цене price."""
@@ -58,8 +59,10 @@ class Position:
         return self.pnl_at(self.exit_price)
 
     def journal_record(self, number, symbol):
-        """Возвращает поля позиции для CSV и таблицы с номером number и инструментом symbol."""
-        return {"position_id": number, "symbol": symbol, **vars(self), "pnl_points": self.pnl_points}
+        """Возвращает поля CSV для позиции number инструмента symbol без служебной фазы выхода."""
+        fields = vars(self).copy()
+        del fields["exit_at_close"]
+        return {"position_id": number, "symbol": symbol, **fields, "pnl_points": self.pnl_points}
 
 
 class Backtest:
@@ -197,17 +200,15 @@ class Backtest:
             self._commit(self.cursor + 1, self.positions)
 
     def back(self):
-        """Возвращает предыдущее открытие, удаляет входы убранного бара и отменяет его выходы с их индикаторами."""
+        """Возвращает предыдущее открытие, отменяя убранные сделки и выход на скрытом закрытии."""
         if self.cursor < 0:
             return
-        positions = self.positions
-        if not self.finished:
-            removed = self.cursor + 1
-            positions = tuple(
-                replace(p, exit_bar=None, exit_time=None, exit_price=None,
-                        close_buy_rate=None, close_sell_rate=None) if p.exit_bar == removed else p
-                for p in self.positions if p.entry_bar != removed
-            )
+        removed = self.cursor + 1
+        positions = tuple(
+            replace(p, exit_bar=None, exit_time=None, exit_price=None, exit_at_close=False,
+                    close_buy_rate=None, close_sell_rate=None) if p.exit_bar == removed - int(p.exit_at_close) else p
+            for p in self.positions if p.entry_bar != removed
+        )
         self._commit(self.cursor - 1, positions)
 
     def _previous_bar_indicators(self, bar):

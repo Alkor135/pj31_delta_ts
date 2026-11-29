@@ -512,10 +512,11 @@ class BacktestWindow(QMainWindow):
                              f"Торговых дней с входами: {len(entry_days)}")
 
 
-def show_backtest(session, *, chart_factory=ReplayChart, toggle_legend=False, individual_close=False):
-    """Открывает окно session с графиком chart_factory и выбранными кнопками легенды и выхода."""
+def show_backtest(session, *, chart_factory=ReplayChart, toggle_legend=False, individual_close=False,
+                  window_class=BacktestWindow):
+    """Открывает окно window_class для session с графиком chart_factory и выбранными кнопками."""
     app = pg.mkQApp()
-    window = BacktestWindow(session, chart_factory=chart_factory, toggle_legend=toggle_legend,
-                            individual_close=individual_close)
+    window = window_class(session, chart_factory=chart_factory, toggle_legend=toggle_legend,
+                          individual_close=individual_close)
     window.show()
     app.exec()

@@ -49,12 +49,14 @@ class ResumeSettings:
     indicator: str = "semafor"
 
     def record(self):
-        """Возвращает настройки в формате для записи в JSON."""
+        """Возвращает настройки JSON с типом прогона и параметрами его индикатора."""
         source = dict(symbol=self.symbol, input_root=str(self.input_root), start=self.start.isoformat(),
                       end=self.end.isoformat(),
                       history_start=self.history_start.isoformat() if self.history_start else None)
         if self.indicator == "ha":
             return dict(source, indicator=self.indicator)
+        if self.indicator != "semafor":
+            source["indicator"] = self.indicator
         return dict(source, preset=self.preset, offset=self.offset, settings=self.settings)
 
     @classmethod
@@ -87,7 +89,7 @@ class ResumeSettings:
         if not 0 <= offset <= 100000:
             raise ValueError("некорректный отступ семафоров")
         settings = validate_settings(**record["settings"])
-        return cls(symbol, input_root, start, end, history_start, preset, offset, settings)
+        return cls(symbol, input_root, start, end, history_start, preset, offset, settings, indicator)
 
 
 @dataclass(frozen=True)
@@ -152,13 +154,15 @@ def legacy_rate_bars(bars, config):
 
 
 def position_from_record(record):
-    """Возвращает Position из record, восстанавливая точные десятичные цены."""
+    """Возвращает Position из record с точными ценами и проверенной фазой выхода."""
     entry = Decimal(record["entry_price"])
     exit_price = record["exit_price"]
     exit_price = Decimal(exit_price) if exit_price is not None else None
     if not entry.is_finite() or (exit_price is not None and not exit_price.is_finite()):
         raise ValueError("некорректная цена позиции")
     position = Position(**dict(record, entry_price=entry, exit_price=exit_price))
+    if type(position.exit_at_close) is not bool or (position.exit_at_close and exit_price is None):
+        raise ValueError("некорректная фаза выхода")
     if position.side not in ("BUY", "SELL"):
         raise ValueError("некорректное направление позиции")
     for value in (position.entry_volume_diff, position.entry_buy_rate, position.entry_sell_rate,
@@ -247,7 +251,7 @@ class SavedBacktest(Backtest):
             self._resources.enter_context(locked.pop_all())
 
     def _restore(self, bars, saved):
-        """Проверяет шаг и позиции saved по видимым bars, восстанавливает прогон и CSV."""
+        """Сверяет позиции saved с открытиями bars или раскрытым концом дня и восстанавливает CSV."""
         if not -1 <= saved.cursor <= len(bars):
             raise ValueError("Сохранённый шаг выходит за пределы диапазона")
         limit = min(saved.cursor + 1, len(bars))
@@ -257,8 +261,16 @@ class SavedBacktest(Backtest):
             if position.exit_bar is None:
                 if position.exit_time is not None or position.exit_price is not None:
                     raise ValueError("Неполные данные сохранённого выхода")
-            elif (type(position.exit_bar) is not int or position.exit_bar < position.entry_bar
-                  or not matches_opening(bars, position.exit_bar, position.exit_time, position.exit_price, limit)):
+            elif type(position.exit_bar) is not int or not position.entry_bar <= position.exit_bar <= limit:
+                raise ValueError("Сохранённый бар выхода за пределами позиции")
+            elif position.exit_at_close:
+                number = position.exit_bar
+                bar = bars[number - 1]
+                if (self.config.indicator != "peak" or number > saved.cursor
+                    or (number < len(bars) and bars[number]["start_time"][:10] == bar["end_time"][:10])
+                    or position.exit_time != bar["end_time"] or position.exit_price != Decimal(str(bar["close"]))):
+                    raise ValueError("Сохранённый выход не совпадает с закрытием дня")
+            elif not matches_opening(bars, position.exit_bar, position.exit_time, position.exit_price, limit):
                 raise ValueError("Сохранённый выход не совпадает с открытием бара")
         self._init_state(bars, saved.config.symbol, saved.cursor, saved.positions)
         self.path, self.state_path = saved.csv_path, saved.state_path
@@ -272,10 +284,13 @@ class SavedBacktest(Backtest):
         return f"{self.path}   ·   Состояние {self.state_path}"
 
     def _write_state(self, cursor, positions):
-        """Атомарно сохраняет курсор cursor и позиции positions в JSON этого прогона."""
+        """Атомарно сохраняет cursor и позиции positions в JSON, отмечая выходы по закрытию дня."""
         records = [dict(vars(p), entry_price=str(p.entry_price),
                         exit_price=str(p.exit_price) if p.exit_price is not None else None)
                    for p in positions]
+        for record in records:
+            if not record["exit_at_close"]:
+                del record["exit_at_close"]
         payload = dict(version=STATE_VERSION, configuration=self.config.record(), csv_name=self.path.name,
                        bars_sha256=self._fingerprint, cursor=cursor, positions=records)
         temp = NamedTemporaryFile(mode="w", encoding="utf-8", newline="\n", dir=self.state_path.parent,
