@@ -1,4 +1,4 @@
-"""Ведёт ручные входы в торговом окне и исполняет выходы по пику либо в конце дня."""
+"""Ведёт ручные входы в торговом окне и исполняет выходы по встречному пику либо в конце дня."""
 
 from dataclasses import replace
 from decimal import Decimal
@@ -29,7 +29,11 @@ class PeakBacktest(SavedBacktest):
             super().open_position(side)
 
     def forward(self):
-        """Раскрывает один бар и атомарно сохраняет шаг с выходами по пику или концу дня."""
+        """Раскрывает бар и сохраняет шаг с выходами по встречному пику на следующем open.
+
+        При равных скоростях позиции ведутся дальше. В конце дня все оставшиеся позиции
+        закрываются по последнему close, в том числе при пике своей стороны.
+        """
         if self.finished or self.cursor < 0:
             return super().forward()
         bar = self._bars[self.cursor]
@@ -37,7 +41,8 @@ class PeakBacktest(SavedBacktest):
         day_end = (following == len(self._bars)
                    or self._bars[following]["start_time"][:10] != bar["start_time"][:10])
         positions = self.positions
-        if (day_end or peak_side(bar) is not None) and any(p.exit_bar is None for p in positions):
+        side_to_close = {1: "SELL", -1: "BUY"}.get(peak_side(bar))
+        if day_end or side_to_close is not None:
             execution = bar if day_end else self._bars[following]
             price = Decimal(str(execution["close" if day_end else "open"]))
             stamp = execution["end_time" if day_end else "start_time"]
@@ -45,7 +50,8 @@ class PeakBacktest(SavedBacktest):
             positions = tuple(
                 replace(p, exit_bar=number, exit_price=price, exit_time=stamp, exit_at_close=day_end,
                         close_buy_rate=bar["buy_rate"], close_sell_rate=bar["sell_rate"])
-                if p.exit_bar is None else p for p in positions
+                if p.exit_bar is None and (day_end or p.side == side_to_close) else p
+                for p in positions
             )
         self._commit(following, positions)
 

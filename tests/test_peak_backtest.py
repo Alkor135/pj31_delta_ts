@@ -96,7 +96,7 @@ class PeakTests(unittest.TestCase):
         from finam_delta_bar_chart.src.backtest_state import ResumeSettings, read_saved_run
         from finam_delta_bar_chart.src.peak_session import PeakBacktest
         from finam_delta_bar_chart.src.semafor import validate_settings
-        rates = [(4, 1), (65, 4), (4, 1)]
+        rates = [(4, 1), (2, 113), (4, 1)]
         bars = self.prepare(candles(self.day, rates)+candles("2026-11-03", [(3, 1)], hour=16))
         config = ResumeSettings("MIX", self.root, date(2026,11,2),date(2026,11,3),None,
                                 "nuf", 100, validate_settings((5, 12, 34), 1, 3, 1), indicator="peak")
@@ -122,6 +122,37 @@ class PeakTests(unittest.TestCase):
             s.back()
             self.assertEqual(len(s.positions), 1)
             self.assertIsNone(s.positions[0].exit_price)
+
+    def test_only_opposite_peak_closes_each_position(self):
+        from finam_delta_bar_chart.src.backtest_state import ResumeSettings
+        from finam_delta_bar_chart.src.peak_session import PeakBacktest
+        from finam_delta_bar_chart.src.semafor import validate_settings
+
+        rates = [(50, 1), (55, 55), (55, 26), (61, 52), (56, 70), (4, 2)]
+        bars = self.prepare(candles(self.day, rates))
+        config = ResumeSettings("MIX", self.root, date.fromisoformat(self.day), date.fromisoformat(self.day),
+                                None, "nuf", 100, validate_settings((5, 12, 34), 1, 3, 1), indicator="peak")
+        with ExitStack() as work:
+            s = PeakBacktest(bars, 0, config, work, path=self.root / "opposite.csv")
+            s.open_position("BUY")
+            s.open_position("SELL")
+            s.forward()  # Ровно 50.
+            s.forward()  # Выше 50 с обеих сторон, равенство.
+            self.assertEqual([p.exit_bar for p in s.positions], [None, None])
+            s.forward()  # Покупки 55, продажи 26: закрывается только SELL.
+            self.assertEqual([p.exit_bar for p in s.positions], [None, 4])
+            self.assertEqual(s.positions[1].exit_price, bars[3]["open"])
+            s.close_position(0)  # Ручная фиксация BUY на том же открытии.
+            self.assertEqual(s.positions[0].exit_price, bars[3]["open"])
+            s.open_position("BUY")
+            s.forward()  # Обе скорости выше порога, преобладают покупатели.
+            self.assertIsNone(s.positions[2].exit_price)
+            s.open_position("SELL")
+            s.forward()  # Теперь преобладают продавцы.
+            self.assertEqual([p.exit_bar for p in s.positions], [4, 4, 6, None])
+            self.assertEqual(s.positions[2].exit_price, bars[5]["open"])
+            s.close_position(3)
+            self.assertEqual(s.positions[3].exit_price, bars[5]["open"])
 
     def test_entry_window(self):
         from finam_delta_bar_chart.src.peak_forecast import entry_allowed
