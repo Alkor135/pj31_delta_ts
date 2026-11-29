@@ -1,0 +1,531 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Отчёт бэктеста</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: "Segoe UI", system-ui, sans-serif;
+      --ink: #162937;
+      --muted: #506674;
+      --line: #dce6ea;
+      --paper: #fff;
+      --teal: #08796d;
+      --coral: #b5374c;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #f1f5f6; color: var(--ink); font-variant-numeric: tabular-nums; }
+    button, input, select { font: inherit; color: inherit; }
+    button, select { cursor: pointer; }
+    a { color: inherit; }
+    :focus-visible { outline: 3px solid #0788aa; outline-offset: 3px; }
+    [hidden] { display: none !important; }
+    .wrap { width: min(1240px, calc(100% - 64px)); margin-inline: auto; }
+    .hero {
+      background: radial-gradient(ellipse at 92% 30%, #205858, transparent 64%), #112832;
+      color: #f5fcfc; padding: 34px 0 70px;
+    }
+    .hero-top, .section-head, .card-head, .pagination {
+      display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    }
+    .hero-label { margin: 0; font-size: .76rem; font-weight: 700; letter-spacing: .15em; text-transform: uppercase; color: #a4e2d9; }
+    .jump { border: 1px solid #a1d5d37a; border-radius: 7px; text-decoration: none; padding: 7px 12px; font-size: .86rem; white-space: nowrap; }
+    .jump:hover { background: #ffffff1c; }
+    h1, h2, h3, p, dl, dd { margin: 0; }
+    h1 { font-size: clamp(2.3rem, 5vw, 4rem); line-height: 1.12; letter-spacing: -.045em; margin-block: 17px 10px; overflow-wrap: anywhere; }
+    .hero-meta { color: #ccdee3; font-size: .94rem; }
+    main { padding-bottom: 42px; }
+    .metrics { margin-top: -35px; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+    .metric, .card { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; }
+    .metric { min-width: 0; padding: 15px 16px; box-shadow: 0 5px 16px #1535450a; }
+    .metric dt, .metric-note, .muted, .section-note { color: var(--muted); }
+    .metric dt { font-size: .83rem; font-weight: 600; }
+    .metric-value { font-size: clamp(1.25rem, 2.4vw, 1.94rem); font-weight: 700; letter-spacing: -.05em; line-height: 1.45; overflow-wrap: anywhere; }
+    .metric-note, .section-note { font-size: .79rem; }
+    .positive { color: var(--teal); }
+    .negative { color: var(--coral); }
+    .section-head { flex-wrap: wrap; margin-block: 29px 12px; }
+    h2 { font-size: 1.35rem; letter-spacing: -.025em; }
+    h3 { font-size: 1.02rem; }
+    .grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 13px; }
+    .card { padding: 17px 18px 12px; min-width: 0; }
+    .card-head { align-items: baseline; flex-wrap: wrap; }
+    .card-head strong { font-size: .9rem; }
+    .chart { position: relative; margin-top: 7px; }
+    canvas { display: block; width: 100%; height: 222px; }
+    .chart-empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: .88rem; pointer-events: none; }
+    .tip {
+      position: absolute; z-index: 2; top: 8px; pointer-events: none; max-width: 190px;
+      padding: 8px 10px; background: #122d37; color: #fff; border-radius: 7px;
+      box-shadow: 0 3px 14px #12313a30; font-size: .78rem;
+    }
+    .tip strong { display: block; margin-block: 2px; font-size: .9rem; }
+    .tip small { display: block; font-size: .73rem; color: #c8dce1; }
+    .cursor { position: absolute; top: 10px; bottom: 29px; border-left: 1px dashed #557786; pointer-events: none; }
+    .journal { scroll-margin-top: 18px; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: .86rem; white-space: nowrap; }
+    th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid #e7eef0; }
+    thead th { background: #edf4f5; color: #3c5663; font-weight: 600; }
+    td.number, th.number { text-align: right; }
+    tbody tr:last-child > * { border-bottom: 0; }
+    .highlight > *, tbody tr:hover > * { background: #e9f7f4; }
+    .badge { display: inline-block; border-radius: 4px; padding: 2px 6px; font-size: .74rem; font-weight: 700; letter-spacing: .03em; }
+    .buy { background: #ddf2eb; color: #145b50; }
+    .sell { background: #f7e6ea; color: #8a3547; }
+    .controls { display: flex; flex-wrap: wrap; gap: 9px; margin-bottom: 13px; }
+    input, select, button { background: #fff; border: 1px solid #bacbd1; border-radius: 6px; padding: 7px 9px; font-size: .84rem; }
+    button:hover:enabled { background: #e9f4f4; }
+    button:disabled { cursor: default; color: #63747d; opacity: .65; }
+    input { min-width: 0; flex: 1 1 170px; }
+    .pagination { margin-top: 12px; flex-wrap: wrap; font-size: .82rem; color: var(--muted); }
+    .pagination nav { display: flex; gap: 6px; }
+    .method { font-size: .83rem; color: var(--muted); margin-top: 15px; line-height: 1.6; }
+    .method summary { cursor: pointer; width: fit-content; color: var(--ink); font-weight: 600; }
+    .method p { margin-top: 5px; }
+    .no-match { text-align: center; padding: 22px 10px; color: var(--muted); }
+    @media (max-width: 900px) {
+      .metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .grid { grid-template-columns: 1fr 1fr; }
+    }
+    @media (max-width: 640px) {
+      .wrap { width: calc(100% - 24px); }
+      .hero { padding: 24px 0 54px; }
+      .grid { grid-template-columns: minmax(0, 1fr); }
+      .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin-top: -26px; }
+      .metric, .card { padding-inline: 11px; }
+      .section-head { margin-top: 24px; }
+      .metric:first-child { grid-column: span 2; }
+      canvas { height: 195px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="hero">
+    <div class="wrap">
+      <div class="hero-top">
+        <p class="hero-label">Отчёт бэктеста</p>
+        <a class="jump" href="#journal">К журналу ↓</a>
+      </div>
+      <h1 id="name"></h1>
+      <p class="hero-meta" id="meta"></p>
+    </div>
+  </header>
+  <main class="wrap">
+    <noscript><p class="card">Включите JavaScript в браузере, чтобы просмотреть отчёт.</p></noscript>
+    <dl class="metrics" aria-label="Ключевые показатели">
+      <div class="metric"><dt>Итоговый PnL</dt><dd class="metric-value" id="net"></dd><dd class="metric-note">Закрытые позиции</dd></div>
+      <div class="metric"><dt>Макс. просадка</dt><dd class="metric-value" id="drawdown"></dd><dd class="metric-note">От пика кривой</dd></div>
+      <div class="metric"><dt>Доля прибыльных</dt><dd class="metric-value" id="win-rate"></dd><dd class="metric-note" id="win-note"></dd></div>
+      <div class="metric"><dt>Profit Factor</dt><dd class="metric-value" id="factor"></dd><dd class="metric-note">Валовая прибыль / убыток</dd></div>
+      <div class="metric"><dt>Средний PnL</dt><dd class="metric-value" id="mean"></dd><dd class="metric-note">На закрытую позицию</dd></div>
+    </dl>
+
+    <section aria-labelledby="charts-heading">
+      <div class="section-head">
+        <h2 id="charts-heading">Динамика результата</h2>
+        <p class="section-note">Подсказки доступны по наведению и клавишами ← →</p>
+      </div>
+      <div class="grid">
+        <article class="card">
+          <div class="card-head"><h3>Накопленный PnL</h3><span class="section-note">По порядку закрытия · п.</span></div>
+          <div class="chart" id="equity-chart"><canvas tabindex="0" aria-label="График накопленного PnL"></canvas></div>
+        </article>
+        <article class="card">
+          <div class="card-head"><h3>Просадка</h3><span class="section-note">По порядку закрытия · п.</span></div>
+          <div class="chart" id="drawdown-chart"><canvas tabindex="0" aria-label="График просадки"></canvas></div>
+        </article>
+        <article class="card">
+          <div class="card-head"><h3>PnL по дням</h3><span class="section-note">По дате выхода · п.</span></div>
+          <div class="chart" id="days-chart"><canvas tabindex="0" aria-label="Дневной PnL. Enter открывает сделки выбранного дня"></canvas></div>
+        </article>
+        <article class="card">
+          <div class="card-head"><h3>PnL по сделкам</h3><span class="section-note">По порядку закрытия · п.</span></div>
+          <div class="chart" id="trades-chart"><canvas tabindex="0" aria-label="PnL по сделкам. Enter открывает выбранную позицию"></canvas></div>
+        </article>
+      </div>
+    </section>
+
+    <section aria-labelledby="sides-heading">
+      <div class="section-head"><h2 id="sides-heading">Результат по направлениям</h2></div>
+      <div class="card table-wrap">
+        <table aria-labelledby="sides-heading">
+          <thead><tr><th scope="col">Направление</th><th scope="col" class="number">Закрыто</th><th scope="col" class="number">В плюс / минус / ноль</th><th scope="col" class="number">Доля прибыльных</th><th scope="col" class="number">Итог, п.</th><th scope="col" class="number">Среднее, п.</th><th scope="col" class="number">Profit Factor</th></tr></thead>
+          <tbody id="sides"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="journal" id="journal" aria-labelledby="journal-heading">
+      <div class="section-head">
+        <h2 id="journal-heading">Журнал позиций</h2>
+        <p class="section-note">Нажмите на столбец графика, чтобы открыть позиции дня или сделку</p>
+      </div>
+      <div class="card">
+        <div class="controls">
+          <input id="search" type="search" aria-label="Поиск по журналу" placeholder="Номер, инструмент или дата">
+          <select id="side" aria-label="Направление"><option value="">Все направления</option><option>BUY</option><option>SELL</option></select>
+          <select id="status" aria-label="Результат">
+            <option value="">Все позиции</option><option value="win">Прибыльные</option><option value="loss">Убыточные</option>
+            <option value="flat">В ноль</option><option value="open">Открытые</option>
+          </select>
+          <select id="sort" aria-label="Сортировка">
+            <option value="recent">Сначала недавние</option><option value="high">По PnL ↓</option><option value="low">По PnL ↑</option>
+          </select>
+          <button id="clear-day" type="button" hidden></button>
+        </div>
+        <div class="table-wrap">
+          <table aria-labelledby="journal-heading">
+            <thead><tr><th scope="col">№</th><th scope="col">Инструмент</th><th scope="col">Сторона</th><th scope="col">Вход (МСК)</th><th scope="col" class="number">Цена входа</th><th scope="col">Выход (МСК)</th><th scope="col" class="number">Цена выхода</th><th scope="col" class="number">PnL, п.</th></tr></thead>
+            <tbody id="positions"></tbody>
+          </table>
+        </div>
+        <div class="pagination">
+          <p id="table-count" role="status"></p>
+          <nav aria-label="Страницы журнала"><button id="prev" type="button">← Назад</button><button id="next" type="button">Далее →</button></nav>
+        </div>
+      </div>
+    </section>
+    <details class="method">
+      <summary>Как рассчитаны показатели</summary>
+      <p>PnL берётся из CSV в пунктах на позицию. Формат журнала ручного бэктеста предполагает один контракт на позицию, без комиссий и денежной стоимости пункта. Открытые позиции видны в журнале и исключены из статистики. Сделки с нулевым PnL входят в общее число закрытых.</p>
+      <p>Накопленный PnL начинается с нуля. Позиции с одинаковым временем выхода образуют одно событие закрытия. Просадка показывает разницу между накопленным PnL и его максимумом к этому моменту. На дневном графике есть только даты с закрытиями по московскому времени. Profit Factor делит сумму прибылей на абсолютную сумму убытков. Если прибыль есть, а убытков нет, выводится ∞.</p>
+    </details>
+  </main>
+
+  <script type="application/json" id="report-data"><!-- REPORT_DATA --></script>
+  <script>
+    "use strict"
+    const byId = (id) => document.getElementById(id) // Возвращает элемент по идентификатору id.
+    const data = JSON.parse(byId("report-data").textContent)
+    const summary = data.summary
+    const numbers = new Intl.NumberFormat("ru-RU", {maximumFractionDigits: 6})
+    const signed = new Intl.NumberFormat("ru-RU", {maximumFractionDigits: 6, signDisplay: "exceptZero"})
+    const signedAverage = new Intl.NumberFormat("ru-RU", {maximumFractionDigits: 2, signDisplay: "exceptZero"})
+    const ratios = new Intl.NumberFormat("ru-RU", {maximumFractionDigits: 2})
+    const axisNumbers = new Intl.NumberFormat("ru-RU", {notation: "compact", maximumFractionDigits: 2})
+    const teal = "#08796d", coral = "#b5374c"
+    const dash = "—"
+
+    // Форматирует дату или московское время time для подписей и журнала.
+    function stamp(time, full = false) {
+      if (!time) return dash
+      const date = `${time.slice(8, 10)}.${time.slice(5, 7)}.${time.slice(0, 4)}`
+      if (time.length === 10) return date
+      return `${date} ${full ? time.slice(11).replace(/\.?0+$/, "") : time.slice(11, 19)}`
+    }
+
+    // Форматирует значение value, сохраняя прочерк для отсутствующих показателей.
+    function format(value, formatter = numbers, suffix = "") {
+      if (value === null) return dash
+      if (typeof value === "string") return value
+      return formatter.format(value) + suffix
+    }
+
+    // Возвращает класс цвета для знака значения value.
+    function tone(value) {
+      return value > 0 ? "positive" : value < 0 ? "negative" : ""
+    }
+
+    // Выводит строку text в элемент id и при необходимости окрашивает по value.
+    function show(id, text, value = null) {
+      const element = byId(id)
+      element.textContent = text
+      if (tone(value)) element.classList.add(tone(value))
+    }
+
+    const title = data.source.replace(/\.csv$/i, "")
+    document.title = `${title} · Отчёт бэктеста`
+    show("name", title)
+    show("meta", [data.symbols.join(", "), data.start && `${stamp(data.start.slice(0, 10))} — ${stamp(data.end.slice(0, 10))}`,
+      `${numbers.format(summary.count)} закрыто`, `${numbers.format(data.trades.length - summary.count)} открыто`].filter(Boolean).join("  ·  "))
+    show("net", format(summary.count ? summary.net : null, signed, " п."), summary.net)
+    show("drawdown", format(summary.count ? summary.drawdown : null, signed, " п."), summary.drawdown)
+    show("win-rate", format(summary.win_rate, ratios, "%"))
+    show("win-note", `${summary.wins} в плюс · ${summary.losses} в минус · ${summary.flat} в ноль`)
+    show("factor", format(summary.factor, ratios))
+    show("mean", format(summary.mean, signedAverage, " п."), summary.mean)
+
+    // Добавляет в строку row ячейку с текстом text и необязательным классом className.
+    function cell(row, text, className = "") {
+      const td = row.insertCell()
+      td.textContent = text
+      td.className = className
+      return td
+    }
+
+    // Добавляет в строку row направление side с цветовой меткой.
+    function sideCell(row, side) {
+      const badge = document.createElement("span")
+      badge.className = `badge ${side.toLowerCase()}`
+      badge.textContent = side
+      cell(row, "").append(badge)
+    }
+
+    for (const [side, stats] of Object.entries(data.sides)) {
+      const row = byId("sides").insertRow()
+      sideCell(row, side)
+      cell(row, numbers.format(stats.count), "number")
+      cell(row, `${stats.wins} / ${stats.losses} / ${stats.flat}`, "number")
+      cell(row, format(stats.win_rate, ratios, "%"), "number")
+      cell(row, format(stats.count ? stats.net : null, signed), `number ${tone(stats.net)}`)
+      cell(row, format(stats.mean, signedAverage), `number ${tone(stats.mean)}`)
+      cell(row, format(stats.factor, ratios), "number")
+    }
+
+    const search = byId("search"), sideFilter = byId("side"), statusFilter = byId("status"), sort = byId("sort")
+    const positions = byId("positions"), previous = byId("prev"), next = byId("next"), clearDay = byId("clear-day")
+    const pageSize = 12
+    const recent = [...data.trades].sort((a, b) => (b.exit || b.entry).localeCompare(a.exit || a.entry))
+    let page = 0, activeDay = null, activeTrade = null
+
+    // Возвращает состояние или знак результата позиции trade для фильтра журнала.
+    function tradeStatus(trade) {
+      if (trade.pnl === null) return "open"
+      if (trade.pnl > 0) return "win"
+      return trade.pnl < 0 ? "loss" : "flat"
+    }
+
+    // Перерисовывает страницу журнала с текущими фильтрами и выбранной позицией.
+    function renderJournal() {
+      const query = search.value.trim().toLowerCase()
+      const filtered = recent.filter((trade) => {
+        if (activeDay && !trade.exit?.startsWith(activeDay)) return false
+        if (sideFilter.value && trade.side !== sideFilter.value) return false
+        if (statusFilter.value && tradeStatus(trade) !== statusFilter.value) return false
+        return !query || [trade.id, trade.symbol, trade.entry, trade.exit, stamp(trade.entry), stamp(trade.exit)]
+          .some((value) => value?.toLowerCase().includes(query))
+      })
+      if (sort.value !== "recent") {
+        const direction = sort.value === "high" ? -1 : 1
+        filtered.sort((a, b) => Number(a.pnl === null) - Number(b.pnl === null) || direction * (a.pnl - b.pnl))
+      }
+      if (activeTrade) page = Math.floor(Math.max(0, filtered.indexOf(activeTrade)) / pageSize)
+      const start = page * pageSize, end = Math.min(start + pageSize, filtered.length)
+      positions.replaceChildren()
+      if (!filtered.length) {
+        const empty = cell(positions.insertRow(), "Позиции не найдены", "no-match")
+        empty.colSpan = 8
+      }
+      for (const trade of filtered.slice(start, end)) {
+        const row = positions.insertRow()
+        if (trade === activeTrade) {
+          row.className = "highlight"
+          row.tabIndex = -1
+        }
+        cell(row, trade.id)
+        cell(row, trade.symbol)
+        sideCell(row, trade.side)
+        cell(row, stamp(trade.entry)).title = stamp(trade.entry, true)
+        cell(row, format(trade.entry_price), "number")
+        if (trade.exit) cell(row, stamp(trade.exit)).title = stamp(trade.exit, true)
+        else cell(row, "Открыта", "muted")
+        cell(row, format(trade.exit_price), "number")
+        cell(row, format(trade.pnl, signed), `number ${tone(trade.pnl)}`)
+      }
+      show("table-count", filtered.length ? `${start + 1}–${end} из ${filtered.length} позиций` : "0 позиций")
+      previous.disabled = page === 0
+      next.disabled = end === filtered.length
+      clearDay.hidden = !activeDay
+      if (activeDay) {
+        clearDay.textContent = `${stamp(activeDay)} ×`
+        clearDay.setAttribute("aria-label", `Снять фильтр по дате ${stamp(activeDay)}`)
+      }
+    }
+
+    // Показывает позиции даты day или выделяет одну позицию trade после выбора точки графика.
+    function openJournal(day, trade) {
+      search.value = sideFilter.value = statusFilter.value = ""
+      page = 0
+      activeDay = day
+      activeTrade = trade
+      renderJournal()
+      const row = positions.querySelector(".highlight")
+      if (row) {
+        row.scrollIntoView({block: "center"})
+        row.focus({preventScroll: true})
+      } else {
+        byId("journal").scrollIntoView({block: "start"})
+        clearDay.focus({preventScroll: true})
+      }
+    }
+
+    // Снимает выделение сделки и показывает страницу page с заданным смещением offset.
+    function movePage(offset) {
+      activeTrade = null
+      page += offset
+      renderJournal()
+    }
+
+    search.addEventListener("input", () => movePage(-page))
+    for (const control of [sideFilter, statusFilter, sort]) control.addEventListener("change", () => movePage(-page))
+    previous.addEventListener("click", () => movePage(-1))
+    next.addEventListener("click", () => movePage(1))
+    clearDay.addEventListener("click", () => {
+      activeDay = null
+      movePage(-page)
+      search.focus()
+    })
+    renderJournal()
+
+    // Рисует ряд points на canvas блока id. onPick открывает связанную позицию или день.
+    function chart(id, points, mode, color, onPick = null) {
+      const panel = byId(id)
+      const canvas = panel.querySelector("canvas")
+      if (!points.length) {
+        canvas.tabIndex = -1
+        canvas.setAttribute("aria-hidden", "true")
+        const empty = document.createElement("p")
+        empty.className = "chart-empty"
+        empty.textContent = "Нет закрытых позиций"
+        panel.append(empty)
+        return
+      }
+      if (onPick) canvas.style.cursor = "pointer"
+      const ctx = canvas.getContext("2d")
+      const cursor = document.createElement("div")
+      cursor.className = "cursor"
+      cursor.setAttribute("aria-hidden", "true")
+      const tip = document.createElement("output")
+      tip.className = "tip"
+      const label = document.createElement("span"), value = document.createElement("strong"), detail = document.createElement("small")
+      tip.append(label, value, detail)
+      panel.append(cursor, tip)
+      tip.hidden = cursor.hidden = true
+      const bars = mode === "bars"
+      let selected = -1, left = 0, plot = 0, width = 0
+      const slots = bars ? points.length : Math.max(1, points.length - 1)
+
+      // Возвращает горизонтальную координату точки index в пикселях от края canvas.
+      function x(index) {
+        return left + ((bars ? index + .5 : index) / slots) * plot
+      }
+
+      // Выводит подсказку точки index либо скрывает её для отрицательного индекса.
+      function select(index) {
+        selected = index
+        tip.hidden = cursor.hidden = index < 0
+        if (index < 0) return
+        const point = points[index], px = x(index)
+        cursor.style.left = `${px}px`
+        label.textContent = point.title
+        value.textContent = format(point.value, signed, " п.")
+        detail.textContent = point.detail
+        const tipWidth = tip.offsetWidth
+        const right = px + 10 + tipWidth <= width
+        tip.style.left = `${Math.max(0, right ? px + 10 : px - tipWidth - 10)}px`
+      }
+
+      // Рисует шкалы, данные и нулевую линию по текущим размерам canvas.
+      function draw() {
+        width = canvas.clientWidth
+        const height = canvas.clientHeight
+        left = width < 360 ? 48 : 58
+        plot = Math.max(1, width - left - 17)
+        const top = 10, bottom = height - 29
+        let lower = 0, upper = 0
+        for (const point of points) {
+          lower = Math.min(lower, point.value)
+          upper = Math.max(upper, point.value)
+        }
+        const rough = (upper - lower) / 4 || 1
+        const power = 10 ** Math.floor(Math.log10(rough))
+        const step = ([1, 2, 2.5, 5, 10].find((unit) => unit >= rough / power) || 10) * power
+        const minTick = Math.floor(lower / step), maxTick = Math.max(Math.ceil(upper / step), minTick + 1)
+        const y = (number) => bottom - ((number / step - minTick) / (maxTick - minTick)) * (bottom - top)
+        const pixelRatio = Math.min(window.devicePixelRatio || 1, 2)
+        canvas.width = width * pixelRatio
+        canvas.height = height * pixelRatio
+        ctx.scale(pixelRatio, pixelRatio)
+        ctx.font = '11px "Segoe UI", system-ui, sans-serif'
+        ctx.textBaseline = "middle"
+        ctx.textAlign = "right"
+        for (let tick = minTick; tick <= maxTick; tick++) {
+          const py = y(tick * step)
+          ctx.strokeStyle = tick === 0 ? "#91aab4" : "#e2ebef"
+          ctx.beginPath()
+          ctx.moveTo(left, py)
+          ctx.lineTo(left + plot, py)
+          ctx.stroke()
+          ctx.fillStyle = "#506674"
+          ctx.fillText(axisNumbers.format(tick * step), left - 7, py)
+        }
+        const zero = y(0)
+        if (bars) {
+          const barWidth = Math.min(24, Math.max(1, plot / slots * .72))
+          points.forEach((point, index) => {
+            const py = y(point.value)
+            ctx.fillStyle = point.value > 0 ? teal : point.value < 0 ? coral : "#91aab4"
+            ctx.fillRect(x(index) - barWidth / 2, Math.min(py, zero), barWidth, Math.max(1, Math.abs(py - zero)))
+          })
+        } else {
+          ctx.beginPath()
+          ctx.moveTo(x(0), y(points[0].value))
+          points.slice(1).forEach((point, index) => ctx.lineTo(x(index + 1), y(point.value)))
+          ctx.strokeStyle = color
+          ctx.lineWidth = 2
+          ctx.lineJoin = "round"
+          ctx.stroke()
+          ctx.lineTo(x(points.length - 1), zero)
+          ctx.lineTo(x(0), zero)
+          ctx.closePath()
+          ctx.fillStyle = `${color}20`
+          ctx.fill()
+        }
+        ctx.fillStyle = "#506674"
+        ctx.textAlign = "center"
+        const labels = Math.min(points.length, Math.max(2, Math.floor(plot / 67)))
+        for (let slot = 0; slot < labels; slot++) {
+          const index = labels === 1 ? 0 : Math.round(slot * (points.length - 1) / (labels - 1))
+          const text = points[index].label
+          const half = ctx.measureText(text).width / 2
+          ctx.fillText(text, Math.min(width - half - 1, Math.max(half, x(index))), bottom + 15)
+        }
+        if (selected >= 0) select(selected)
+      }
+
+      // Находит ближайший индекс к позиции указателя event внутри области построения.
+      function indexAt(event) {
+        const offset = event.clientX - canvas.getBoundingClientRect().left - left
+        if (offset < 0 || offset > plot) return -1
+        return Math.min(points.length - 1, bars ? Math.floor(offset / plot * slots) : Math.round(offset / plot * slots))
+      }
+
+      canvas.addEventListener("pointermove", (event) => select(indexAt(event)))
+      canvas.addEventListener("pointerleave", () => select(-1))
+      canvas.addEventListener("blur", () => select(-1))
+      canvas.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") select(-1)
+        if (event.key === "Enter" && selected >= 0 && onPick) onPick(points[selected])
+        if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+          event.preventDefault()
+          const offset = event.key === "ArrowRight" ? 1 : -1
+          select(Math.max(0, Math.min(points.length - 1, selected + offset)))
+        }
+      })
+      if (onPick) canvas.addEventListener("click", (event) => {
+        const index = indexAt(event)
+        if (index >= 0) onPick(points[index])
+      })
+      new ResizeObserver(draw).observe(canvas)
+    }
+
+    // Возвращает подпись оси, время и число одновременных закрытий для точки кривой.
+    function closureLabel(point, index) {
+      if (!point.time) return {label: "0", title: "До первого закрытия", detail: "Начальная точка"}
+      return {label: String(index), title: stamp(point.time, true), detail: `Позиций закрыто: ${point.count}`}
+    }
+
+    const curve = summary.count ? data.equity : []
+    chart("equity-chart", curve.map((point, index) => ({...closureLabel(point, index), value: point.net})), "line", teal)
+    chart("drawdown-chart", curve.map((point, index) => ({...closureLabel(point, index), value: point.drawdown})), "line", coral)
+    chart("days-chart", data.days.map((day) => ({label: stamp(day.date).slice(0, 5), title: stamp(day.date),
+      value: day.net, detail: `Позиций закрыто: ${day.count}`, date: day.date})), "bars", null, (point) => openJournal(point.date, null))
+    chart("trades-chart", data.trades.filter((trade) => trade.exit).map((trade, index) => ({
+      label: String(index + 1), title: `№ ${trade.id} · ${trade.side}`, value: trade.pnl,
+      detail: stamp(trade.exit, true), trade})), "bars", null, (point) => openJournal(null, point.trade))
+  </script>
+</body>
+</html>
