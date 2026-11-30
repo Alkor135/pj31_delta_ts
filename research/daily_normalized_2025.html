@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Баланс пиков и Close − Open следующей будней сессии · 2025</title>
+<style>
+:root{font:16px/1.55 system-ui,sans-serif;color:#202a34;background:#f7f8f9}body{max-width:900px;margin:0 auto;padding:2rem 1.2rem 3rem}h1,h2{line-height:1.2}h1{font-size:clamp(1.6rem,4vw,2.45rem)}h2{margin:2rem 0 .5rem;font-size:1.45rem}p{max-width:82ch}nav{display:flex;flex-wrap:wrap;gap:1.2rem}a{color:#12566b}table{border-collapse:collapse;width:100%;background:white;font-variant-numeric:tabular-nums}caption{text-align:left;color:#475661;padding:.5rem 0}td,th{padding:.32rem .75rem;text-align:right;white-space:nowrap;border-bottom:1px solid #dce2e5}thead,tfoot{background:#e6eff1}th:first-child{text-align:left}th[scope=colgroup]{text-align:center}tbody tr:nth-child(even){background:#f5f8f9}td:nth-child(2),td:nth-child(4){border-left:1px solid #dce2e5}.scroll{overflow-x:auto}
+</style></head><body><main>
+<h1>Баланс пиков и движение цены в следующую торговую сессию</h1>
+<p>Будние сигналы 2025 года. Для MIX и RTS в выборку вошло по 253 пары торговых сессий. Из 284 дат каждого инструмента исключена 31 субботняя или воскресная сессия. Для каждого сигнала взята ближайшая следующая сессия с торгами с понедельника по пятницу.</p>
+<section id="peaks"><h2>Результаты по диапазонам разности пиков</h2>
+<p>Интервал определяется столбцом «Разность» в день сигнала. В сумму входит цена закрытия следующей будней сессии минус цена открытия этой же следующей сессии в исходных пунктах. Положительное число означает суммарный рост, отрицательное — снижение.</p>
+<div class="scroll"><table><caption>Число сигнальных дней и сумма следующих дневных движений</caption>
+<thead><tr><th scope="col" rowspan="2">Интервал разности</th><th scope="colgroup" colspan="2">MIX</th><th scope="colgroup" colspan="2">RTS</th></tr><tr><th scope="col">Дней</th><th scope="col">Σ (Close − Open), п.</th><th scope="col">Дней</th><th scope="col">Σ (Close − Open), п.</th></tr></thead>
+<tbody>
+<tr><th scope="row">[−10; −9)</th><td>1</td><td>−3 100</td><td>2</td><td>−7 540</td></tr>
+<tr><th scope="row">[−9; −8)</th><td>0</td><td>0</td><td>1</td><td>+6 420</td></tr>
+<tr><th scope="row">[−8; −7)</th><td>1</td><td>−5 000</td><td>0</td><td>0</td></tr>
+<tr><th scope="row">[−7; −6)</th><td>0</td><td>0</td><td>4</td><td>+1 230</td></tr>
+<tr><th scope="row">[−6; −5)</th><td>3</td><td>+7 325</td><td>10</td><td>+14 430</td></tr>
+<tr><th scope="row">[−5; −4)</th><td>3</td><td>+3 625</td><td>5</td><td>−1 550</td></tr>
+<tr><th scope="row">[−4; −3)</th><td>14</td><td>+36 000</td><td>14</td><td>+5 280</td></tr>
+<tr><th scope="row">[−3; −2)</th><td>17</td><td>−5 975</td><td>21</td><td>−880</td></tr>
+<tr><th scope="row">[−2; −1)</th><td>28</td><td>−20 400</td><td>25</td><td>+8 950</td></tr>
+<tr><th scope="row">[−1; 0)</th><td>68</td><td>−26 800</td><td>36</td><td>+6 770</td></tr>
+<tr><th scope="row">Ровно 0</th><td>3</td><td>+8 825</td><td>6</td><td>−4 440</td></tr>
+<tr><th scope="row">(0; +1]</th><td>60</td><td>−24 350</td><td>34</td><td>−6 020</td></tr>
+<tr><th scope="row">(+1; +2]</th><td>29</td><td>−20 900</td><td>25</td><td>−10 940</td></tr>
+<tr><th scope="row">(+2; +3]</th><td>15</td><td>−31 800</td><td>25</td><td>−14 540</td></tr>
+<tr><th scope="row">(+3; +4]</th><td>4</td><td>+400</td><td>14</td><td>+17 770</td></tr>
+<tr><th scope="row">(+4; +5]</th><td>2</td><td>+4 025</td><td>15</td><td>−3 510</td></tr>
+<tr><th scope="row">(+5; +6]</th><td>3</td><td>+7 200</td><td>5</td><td>+2 150</td></tr>
+<tr><th scope="row">(+6; +7]</th><td>0</td><td>0</td><td>6</td><td>+670</td></tr>
+<tr><th scope="row">(+7; +8]</th><td>1</td><td>−4 575</td><td>1</td><td>−3 380</td></tr>
+<tr><th scope="row">(+8; +9]</th><td>0</td><td>0</td><td>1</td><td>+220</td></tr>
+<tr><th scope="row">(+9; +10]</th><td>1</td><td>+125</td><td>3</td><td>+5 110</td></tr>
+</tbody><tfoot><tr><th scope="row">Итого</th><td>253</td><td>−75 375</td><td>253</td><td>+16 200</td></tr></tfoot></table></div></section>
+<section id="method"><h2>Расчёт шкалы</h2>
+<p>Для каждого инструмента берётся годовой ряд разностей за будние торговые дни 2025 года. Разность равна сумме покупательских пиков за день минус сумма продавцовых. Положительные значения делятся на положительный максимум и умножаются на 10, отрицательные — на модуль отрицательного минимума и умножаются на 10. Ноль образует отдельную группу. В точности +1 входит в интервал (0; +1], а −1 входит в [−1; 0).</p>
+<p>Минимум и максимум разности на MIX составили −3 400,54 и +3 777,97, на RTS — −1 024,50 и +1 236,00. Для последнего сигнала 30 декабря 2025 года следующей будней сессией стало 5 января 2026 года. Движение MIX в этот день составило +225 пунктов (280 925 − 280 700), RTS — −2 030 пунктов (108 550 − 110 580).</p>
+<p>Все интервалы независимо проверены по исходным дневным базам дельта-баров. <a href="daily_peak_balance.html">Дневные расчёты MIX и RTS</a>.</p>
+</section></main></body></html>
